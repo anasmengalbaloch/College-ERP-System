@@ -67,6 +67,36 @@ import type {
   Semester,
   SemesterStatus,
 } from "@/features/college-structure/types";
+import {
+  MOCK_ADMISSION_APPLICATIONS,
+  MOCK_PREVIOUS_ACADEMIC_RECORDS,
+  MOCK_STUDENT_DOCUMENTS,
+  MOCK_STUDENT_STATUS_HISTORY,
+  MOCK_STUDENTS,
+  MOCK_TRANSFER_CREDITS,
+} from "@/features/students/mock-data";
+import type {
+  AdmissionApplicationInput,
+  PreviousAcademicInput,
+  RegisterStudentInput,
+  TransferCreditInput,
+} from "@/features/students/schemas";
+import {
+  createAdmissionApplicationRecord,
+  createPreviousAcademicRecord,
+  createStudentRecord,
+  createTransferCreditRecord,
+  transitionStudentStatusRecord,
+} from "@/features/students/service";
+import type {
+  AdmissionApplication,
+  PreviousAcademicRecord,
+  StudentDocument,
+  StudentRecord,
+  StudentStatus,
+  StudentStatusHistoryEntry,
+  TransferCreditRecord,
+} from "@/features/students/types";
 import { assertTenantPermission } from "@/lib/permissions/rbac";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getSupabaseEnvConfig } from "@/lib/supabase/config";
@@ -87,6 +117,12 @@ interface PersistedErpState {
   academicSessions: AcademicSession[];
   semesters: Semester[];
   sections: ClassSection[];
+  admissionApplications: AdmissionApplication[];
+  students: StudentRecord[];
+  studentStatusHistory: StudentStatusHistoryEntry[];
+  previousAcademicRecords: PreviousAcademicRecord[];
+  transferCredits: TransferCreditRecord[];
+  studentDocuments: StudentDocument[];
 }
 
 interface ErpContextValue extends PersistedErpState {
@@ -107,6 +143,30 @@ interface ErpContextValue extends PersistedErpState {
   addSemester: (input: CreateSemesterInput) => Semester;
   transitionSemesterStatus: (id: string, nextStatus: SemesterStatus) => void;
   addSection: (input: CreateSectionInput) => ClassSection;
+  submitAdmissionApplication: (
+    input: AdmissionApplicationInput,
+  ) => AdmissionApplication;
+  reviewAdmissionApplication: (
+    id: string,
+    decision: "approved" | "rejected",
+  ) => StudentRecord | null;
+  registerStudent: (input: RegisterStudentInput) => StudentRecord;
+  changeStudentStatus: (
+    studentId: string,
+    nextStatus: StudentStatus,
+    reason: string,
+  ) => void;
+  addPreviousAcademicRecord: (
+    input: PreviousAcademicInput,
+  ) => PreviousAcademicRecord;
+  addTransferCredit: (input: TransferCreditInput) => TransferCreditRecord;
+  addStudentDocument: (doc: {
+    institutionId: string;
+    studentId: string;
+    documentType: StudentDocument["documentType"];
+    title: string;
+    fileName: string;
+  }) => void;
   registerUser: (input: CreateUserInput) => ManagedUser;
   toggleUserActive: (userId: string) => void;
   updateUserRoles: (userId: string, roles: UserRole[]) => void;
@@ -135,6 +195,12 @@ const DEFAULT_STATE: PersistedErpState = {
   academicSessions: MOCK_ACADEMIC_SESSIONS,
   semesters: MOCK_SEMESTERS,
   sections: MOCK_SECTIONS,
+  admissionApplications: MOCK_ADMISSION_APPLICATIONS,
+  students: MOCK_STUDENTS,
+  studentStatusHistory: MOCK_STUDENT_STATUS_HISTORY,
+  previousAcademicRecords: MOCK_PREVIOUS_ACADEMIC_RECORDS,
+  transferCredits: MOCK_TRANSFER_CREDITS,
+  studentDocuments: MOCK_STUDENT_DOCUMENTS,
 };
 
 const ErpContext = createContext<ErpContextValue | null>(null);
@@ -184,6 +250,16 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
             academicSessions: parsed.academicSessions ?? MOCK_ACADEMIC_SESSIONS,
             semesters: parsed.semesters ?? MOCK_SEMESTERS,
             sections: parsed.sections ?? MOCK_SECTIONS,
+            admissionApplications:
+              parsed.admissionApplications ?? MOCK_ADMISSION_APPLICATIONS,
+            students: parsed.students ?? MOCK_STUDENTS,
+            studentStatusHistory:
+              parsed.studentStatusHistory ?? MOCK_STUDENT_STATUS_HISTORY,
+            previousAcademicRecords:
+              parsed.previousAcademicRecords ?? MOCK_PREVIOUS_ACADEMIC_RECORDS,
+            transferCredits: parsed.transferCredits ?? MOCK_TRANSFER_CREDITS,
+            studentDocuments:
+              parsed.studentDocuments ?? MOCK_STUDENT_DOCUMENTS,
           });
         }
       } catch {
@@ -887,6 +963,294 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const submitAdmissionApplication = (
+    input: AdmissionApplicationInput,
+  ): AdmissionApplication => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createAdmissionApplicationRecord(
+      input,
+      state.admissionApplications,
+      state.institutions,
+    );
+    setState((prev) => ({
+      ...prev,
+      admissionApplications: [created, ...prev.admissionApplications],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Submitted Admission Application",
+          "institution",
+          created.applicationNo,
+          `${created.fullName} (${created.source}) applied.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const reviewAdmissionApplication = (
+    id: string,
+    decision: "approved" | "rejected",
+  ): StudentRecord | null => {
+    const app = state.admissionApplications.find((a) => a.id === id);
+    if (!app) return null;
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "approve",
+      targetInstitutionId: app.institutionId,
+    });
+
+    if (decision === "rejected") {
+      setState((prev) => ({
+        ...prev,
+        admissionApplications: prev.admissionApplications.map((a) =>
+          a.id === id ? { ...a, status: "rejected" } : a,
+        ),
+        auditEvents: [
+          makeAuditEvent(
+            prev.user,
+            "Rejected Admission Application",
+            "institution",
+            app.applicationNo,
+            `Application for ${app.fullName} rejected.`,
+          ),
+          ...prev.auditEvents,
+        ],
+      }));
+      return null;
+    }
+
+    const program = state.programs.find((p) => p.id === app.programId);
+    const createdStudent = createStudentRecord({
+      input: {
+        institutionId: app.institutionId,
+        fullName: app.fullName,
+        fatherName: app.fatherName,
+        cnicOrBForm: app.cnicOrBForm,
+        dateOfBirth: "2006-01-01",
+        gender: app.gender,
+        email: app.email,
+        phone: app.phone,
+        guardianPhone: app.phone,
+        domicileDistrict: app.domicileDistrict,
+        address: app.address,
+        departmentId: program?.departmentId ?? "",
+        programId: app.programId,
+        academicSessionId: app.academicSessionId,
+        currentSemesterNumber: 1,
+        sectionId: null,
+        isTransferStudent: app.isTransferApplicant,
+        previousInstitution: app.previousInstitution,
+      },
+      existingStudents: state.students,
+      institutions: state.institutions,
+      programs: state.programs,
+      sessions: state.academicSessions,
+      admissionSource: app.source,
+    });
+
+    const historyEntry: StudentStatusHistoryEntry = {
+      id: `ssh-${Date.now()}`,
+      institutionId: createdStudent.institutionId,
+      studentId: createdStudent.id,
+      previousStatus: null,
+      newStatus: "active",
+      reason: `Admitted via application ${app.applicationNo}`,
+      changedByName: state.user.fullName,
+      changedAt: createdStudent.enrolledAt,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      admissionApplications: prev.admissionApplications.map((a) =>
+        a.id === id ? { ...a, status: "approved" } : a,
+      ),
+      students: [createdStudent, ...prev.students],
+      studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
+      institutions: prev.institutions.map((i) =>
+        i.id === createdStudent.institutionId
+          ? { ...i, studentsCount: i.studentsCount + 1 }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Approved Admission & Enrolled Student",
+          "institution",
+          createdStudent.registrationNumber,
+          `${createdStudent.fullName} enrolled (${createdStudent.rollNumber}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+
+    return createdStudent;
+  };
+
+  const registerStudent = (input: RegisterStudentInput): StudentRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createStudentRecord({
+      input,
+      existingStudents: state.students,
+      institutions: state.institutions,
+      programs: state.programs,
+      sessions: state.academicSessions,
+      admissionSource: "manual",
+    });
+    const historyEntry: StudentStatusHistoryEntry = {
+      id: `ssh-${Date.now()}`,
+      institutionId: created.institutionId,
+      studentId: created.id,
+      previousStatus: null,
+      newStatus: "active",
+      reason: created.isTransferStudent
+        ? `Transfer student registered from ${created.previousInstitution ?? "previous college"}`
+        : "Direct manual student registration",
+      changedByName: state.user.fullName,
+      changedAt: created.enrolledAt,
+    };
+    setState((prev) => ({
+      ...prev,
+      students: [created, ...prev.students],
+      studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
+      institutions: prev.institutions.map((i) =>
+        i.id === created.institutionId
+          ? { ...i, studentsCount: i.studentsCount + 1 }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Registered Student",
+          "institution",
+          created.registrationNumber,
+          `${created.fullName} (${created.rollNumber}) registered.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const changeStudentStatus = (
+    studentId: string,
+    nextStatus: StudentStatus,
+    reason: string,
+  ) => {
+    const target = state.students.find((s) => s.id === studentId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    const { updatedStudent, historyEntry } = transitionStudentStatusRecord({
+      student: target,
+      nextStatus,
+      reason,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) =>
+        s.id === studentId ? updatedStudent : s,
+      ),
+      studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Student Status",
+          "institution",
+          target.registrationNumber,
+          `${target.fullName}: ${target.status} -> ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addPreviousAcademicRecord = (
+    input: PreviousAcademicInput,
+  ): PreviousAcademicRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createPreviousAcademicRecord(input);
+    setState((prev) => ({
+      ...prev,
+      previousAcademicRecords: [created, ...prev.previousAcademicRecords],
+    }));
+    return created;
+  };
+
+  const addTransferCredit = (
+    input: TransferCreditInput,
+  ): TransferCreditRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createTransferCreditRecord(input, state.user.fullName);
+    setState((prev) => ({
+      ...prev,
+      transferCredits: [created, ...prev.transferCredits],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Added Transfer Credit",
+          "institution",
+          created.courseCode,
+          `${created.courseTitle} (${created.creditHours} Cr.Hrs, ${created.gradeEarned}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const addStudentDocument = (doc: {
+    institutionId: string;
+    studentId: string;
+    documentType: StudentDocument["documentType"];
+    title: string;
+    fileName: string;
+  }) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: doc.institutionId,
+    });
+    const entry: StudentDocument = {
+      id: `sdoc-${Date.now()}`,
+      ...doc,
+      verified: true,
+      uploadedAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      studentDocuments: [entry, ...prev.studentDocuments],
+    }));
+  };
+
   const resetDemoState = () => {
     setState(DEFAULT_STATE);
     try {
@@ -917,6 +1281,13 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         addSemester,
         transitionSemesterStatus,
         addSection,
+        submitAdmissionApplication,
+        reviewAdmissionApplication,
+        registerStudent,
+        changeStudentStatus,
+        addPreviousAcademicRecord,
+        addTransferCredit,
+        addStudentDocument,
         registerUser,
         toggleUserActive,
         updateUserRoles,

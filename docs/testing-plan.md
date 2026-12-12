@@ -69,3 +69,11 @@
 - [x] `/college-setup` supports tenant-scoped CRUD for departments, degree programs (`BS`, `ADP`, `MS`, `OTHER`), academic sessions, semesters (`upcoming -> active -> frozen -> completed`), and class sections (`morning`, `evening`, `weekend`).
 - [x] `/colleges/[id]` supports institutional logo upload (`uploadCollegeLogo` via Supabase Storage or local demo Data URL) and branding preview.
 - [x] `npm test` passes `tests/phase4-college-structure.test.ts` (cross-tenant department isolation, duplicate code checks, semester transitions, and `/college-setup` RBAC).
+
+---
+
+## 6. Phase 5 Test Checklist
+
+- [x] `/students` supports tenant-scoped Students Directory, Admission Applications intake + Approve/Reject enrollment workflow, and Transfer & Migration view.
+- [x] `/students/[id]` supports student status lifecycle (`active`, `graduated`, `withdrawn`, `suspended`, `migrated`) with immutable history, previous academic records, transferred course credits, and document checklist.
+- [x] `npm test` passes `tests/phase5-students.test.ts` (auto Registration & Roll Number generation, duplicate CNIC guard, transfer credits, and `/students` RBAC).

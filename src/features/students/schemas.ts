@@ -1,0 +1,81 @@
+import { z } from "zod";
+
+export const admissionApplicationSchema = z.object({
+  institutionId: z.string().min(1, "Select a college"),
+  fullName: z.string().trim().min(3, "Applicant full name is required"),
+  fatherName: z.string().trim().min(3, "Father/Guardian name is required"),
+  cnicOrBForm: z
+    .string()
+    .trim()
+    .min(13, "Enter valid CNIC / B-Form (e.g. 54400-1234567-1)"),
+  email: z.string().trim().email("Enter a valid email address"),
+  phone: z.string().trim().min(7, "Enter a valid phone number"),
+  gender: z.enum(["male", "female", "other"]),
+  domicileDistrict: z.string().trim().min(2, "Domicile district is required"),
+  address: z.string().trim().min(5, "Residential address is required"),
+  programId: z.string().min(1, "Select a degree program"),
+  academicSessionId: z.string().min(1, "Select an academic session"),
+  source: z.enum(["online", "manual"]),
+  isTransferApplicant: z.boolean().default(false),
+  previousInstitution: z.string().trim().optional(),
+  previousMarksObtained: z.coerce.number().min(0),
+  previousMarksTotal: z.coerce.number().min(1),
+});
+
+export type AdmissionApplicationInput = z.infer<
+  typeof admissionApplicationSchema
+>;
+
+export const registerStudentSchema = z.object({
+  institutionId: z.string().min(1, "Select a college"),
+  fullName: z.string().trim().min(3, "Student full name is required"),
+  fatherName: z.string().trim().min(3, "Father/Guardian name is required"),
+  cnicOrBForm: z
+    .string()
+    .trim()
+    .min(13, "Enter valid CNIC / B-Form (e.g. 54400-1234567-1)"),
+  dateOfBirth: z.string().min(4, "Date of birth is required"),
+  gender: z.enum(["male", "female", "other"]),
+  email: z.string().trim().email("Enter a valid email address"),
+  phone: z.string().trim().min(7, "Student phone is required"),
+  guardianPhone: z.string().trim().min(7, "Guardian phone is required"),
+  domicileDistrict: z.string().trim().min(2, "Domicile district is required"),
+  address: z.string().trim().min(5, "Residential address is required"),
+  departmentId: z.string().min(1, "Select a department"),
+  programId: z.string().min(1, "Select a degree program"),
+  academicSessionId: z.string().min(1, "Select an academic session"),
+  currentSemesterNumber: z.coerce.number().int().min(1).max(16),
+  sectionId: z.string().nullable(),
+  isTransferStudent: z.boolean().default(false),
+  previousInstitution: z.string().trim().optional(),
+});
+
+export type RegisterStudentInput = z.infer<typeof registerStudentSchema>;
+
+export const previousAcademicSchema = z.object({
+  institutionId: z.string().min(1),
+  studentId: z.string().min(1),
+  qualificationTitle: z.string().trim().min(2, "Qualification title required"),
+  boardOrUniversity: z.string().trim().min(2, "Board/University required"),
+  passingYear: z.coerce.number().int().min(1980).max(2035),
+  rollNumber: z.string().trim().min(1, "Board roll number required"),
+  obtainedMarks: z.coerce.number().min(0),
+  totalMarks: z.coerce.number().min(1),
+  gradeOrDivision: z.string().trim().min(1, "Grade or division required"),
+});
+
+export type PreviousAcademicInput = z.infer<typeof previousAcademicSchema>;
+
+export const transferCreditSchema = z.object({
+  institutionId: z.string().min(1),
+  studentId: z.string().min(1),
+  sourceInstitution: z.string().trim().min(2, "Previous university/college required"),
+  courseCode: z.string().trim().min(2, "Course code required"),
+  courseTitle: z.string().trim().min(2, "Course title required"),
+  creditHours: z.coerce.number().min(0.5).max(10),
+  gradeEarned: z.string().trim().min(1, "Grade required"),
+  gradePoints: z.coerce.number().min(0).max(4),
+  includedInCgpa: z.boolean().default(false),
+});
+
+export type TransferCreditInput = z.infer<typeof transferCreditSchema>;
