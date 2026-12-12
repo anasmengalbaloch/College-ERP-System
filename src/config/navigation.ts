@@ -3,7 +3,7 @@ import type { ErpModuleKey } from "@/lib/permissions/rbac";
 export interface NavItem {
   label: string;
   href: string;
-  icon: "dashboard" | "colleges" | "college_setup" | "students" | "database" | "users" | "profile" | "settings";
+  icon: "dashboard" | "colleges" | "college_setup" | "academics" | "students" | "database" | "users" | "profile" | "settings";
   description: string;
   requiredModule?: ErpModuleKey;
 }
@@ -34,6 +34,13 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
     href: "/college-setup",
     icon: "college_setup",
     description: "Departments, degree programs, sessions, semesters, and sections",
+    requiredModule: "academics",
+  },
+  {
+    label: "Academics & Timetable",
+    href: "/academics",
+    icon: "academics",
+    description: "Course catalog, study schemes, offerings, and teacher allocations",
     requiredModule: "academics",
   },
   {

@@ -1,0 +1,162 @@
+import type {
+  Course,
+  CourseAllocation,
+  CourseOffering,
+  StudySchemeEntry,
+  TimetableSlot,
+} from "./types";
+
+export const MOCK_COURSES: Course[] = [
+  {
+    id: "crs-qgc-cs101",
+    institutionId: "inst-qgc-01",
+    departmentId: "dept-qgc-cs",
+    courseCode: "CS-101",
+    title: "Programming Fundamentals",
+    creditHours: 4,
+    theoryCredits: 3,
+    labCredits: 1,
+    prerequisiteCourseId: null,
+    isActive: true,
+    createdAt: "2026-08-01T09:00:00Z",
+  },
+  {
+    id: "crs-qgc-cs102",
+    institutionId: "inst-qgc-01",
+    departmentId: "dept-qgc-cs",
+    courseCode: "CS-102",
+    title: "Object Oriented Programming",
+    creditHours: 4,
+    theoryCredits: 3,
+    labCredits: 1,
+    prerequisiteCourseId: "crs-qgc-cs101",
+    isActive: true,
+    createdAt: "2026-08-01T09:05:00Z",
+  },
+  {
+    id: "crs-qgc-eng101",
+    institutionId: "inst-qgc-01",
+    departmentId: "dept-qgc-ur",
+    courseCode: "URDU-201",
+    title: "Classical Urdu Poetry",
+    creditHours: 3,
+    theoryCredits: 3,
+    labCredits: 0,
+    prerequisiteCourseId: null,
+    isActive: true,
+    createdAt: "2026-08-01T09:10:00Z",
+  },
+  {
+    id: "crs-imc-bio101",
+    institutionId: "inst-imc-02",
+    departmentId: "dept-imc-bio",
+    courseCode: "BIO-101",
+    title: "Cell Biology & Genetics",
+    creditHours: 4,
+    theoryCredits: 3,
+    labCredits: 1,
+    prerequisiteCourseId: null,
+    isActive: true,
+    createdAt: "2026-08-10T09:00:00Z",
+  },
+];
+
+export const MOCK_STUDY_SCHEMES: StudySchemeEntry[] = [
+  {
+    id: "ss-1",
+    institutionId: "inst-qgc-01",
+    programId: "prog-qgc-bscs",
+    academicSessionId: "sess-qgc-f26",
+    semesterNumber: 1,
+    courseId: "crs-qgc-cs101",
+    isElective: false,
+  },
+  {
+    id: "ss-2",
+    institutionId: "inst-qgc-01",
+    programId: "prog-qgc-bscs",
+    academicSessionId: "sess-qgc-f26",
+    semesterNumber: 2,
+    courseId: "crs-qgc-cs102",
+    isElective: false,
+  },
+  {
+    id: "ss-3",
+    institutionId: "inst-qgc-01",
+    programId: "prog-qgc-bsurdu",
+    academicSessionId: "sess-qgc-f26",
+    semesterNumber: 3,
+    courseId: "crs-qgc-eng101",
+    isElective: false,
+  },
+];
+
+export const MOCK_COURSE_OFFERINGS: CourseOffering[] = [
+  {
+    id: "off-qgc-cs101-a",
+    institutionId: "inst-qgc-01",
+    courseId: "crs-qgc-cs101",
+    semesterId: "sem-qgc-1",
+    sectionId: "sec-qgc-cs-a",
+    maxMarks: 100,
+    status: "in_progress",
+  },
+  {
+    id: "off-qgc-urdu201",
+    institutionId: "inst-qgc-01",
+    courseId: "crs-qgc-eng101",
+    semesterId: "sem-qgc-3",
+    sectionId: null,
+    maxMarks: 100,
+    status: "open",
+  },
+  {
+    id: "off-imc-bio101-a",
+    institutionId: "inst-imc-02",
+    courseId: "crs-imc-bio101",
+    semesterId: "sem-imc-1",
+    sectionId: "sec-imc-bio-a",
+    maxMarks: 100,
+    status: "in_progress",
+  },
+];
+
+export const MOCK_COURSE_ALLOCATIONS: CourseAllocation[] = [
+  {
+    id: "alloc-1",
+    institutionId: "inst-qgc-01",
+    courseOfferingId: "off-qgc-cs101-a",
+    teacherUserId: "usr-qgc-hod-teacher",
+    isPrimary: true,
+  },
+];
+
+export const MOCK_TIMETABLE_SLOTS: TimetableSlot[] = [
+  {
+    id: "tt-1",
+    institutionId: "inst-qgc-01",
+    courseOfferingId: "off-qgc-cs101-a",
+    dayOfWeek: 1,
+    startTime: "09:00",
+    endTime: "10:30",
+    roomLabel: "CS Lab 1",
+  },
+  {
+    id: "tt-2",
+    institutionId: "inst-qgc-01",
+    courseOfferingId: "off-qgc-cs101-a",
+    dayOfWeek: 3,
+    startTime: "09:00",
+    endTime: "10:30",
+    roomLabel: "CS Lab 1",
+  },
+  {
+    id: "tt-3",
+    institutionId: "inst-qgc-01",
+    courseOfferingId: "off-qgc-urdu201",
+    dayOfWeek: 2,
+    startTime: "11:00",
+    endTime: "12:30",
+    roomLabel: "Room 104",
+  },
+];

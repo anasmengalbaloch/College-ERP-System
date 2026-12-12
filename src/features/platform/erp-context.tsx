@@ -44,6 +44,34 @@ import {
   MOCK_SECTIONS,
   MOCK_SEMESTERS,
 } from "@/features/college-structure/mock-data";
+import {
+  MOCK_COURSE_ALLOCATIONS,
+  MOCK_COURSE_OFFERINGS,
+  MOCK_COURSES,
+  MOCK_STUDY_SCHEMES,
+  MOCK_TIMETABLE_SLOTS,
+} from "@/features/academics/mock-data";
+import type {
+  CreateAllocationInput,
+  CreateCourseInput,
+  CreateCourseOfferingInput,
+  CreateStudySchemeInput,
+  CreateTimetableSlotInput,
+} from "@/features/academics/schemas";
+import {
+  createAllocationRecord,
+  createCourseOfferingRecord,
+  createCourseRecord,
+  createStudySchemeEntryRecord,
+  createTimetableSlotRecord,
+} from "@/features/academics/service";
+import type {
+  Course,
+  CourseAllocation,
+  CourseOffering,
+  StudySchemeEntry,
+  TimetableSlot,
+} from "@/features/academics/types";
 import type {
   CreateAcademicSessionInput,
   CreateDepartmentInput,
@@ -123,6 +151,11 @@ interface PersistedErpState {
   previousAcademicRecords: PreviousAcademicRecord[];
   transferCredits: TransferCreditRecord[];
   studentDocuments: StudentDocument[];
+  courses: Course[];
+  studySchemes: StudySchemeEntry[];
+  courseOfferings: CourseOffering[];
+  courseAllocations: CourseAllocation[];
+  timetableSlots: TimetableSlot[];
 }
 
 interface ErpContextValue extends PersistedErpState {
@@ -167,6 +200,13 @@ interface ErpContextValue extends PersistedErpState {
     title: string;
     fileName: string;
   }) => void;
+  addCourse: (input: CreateCourseInput) => Course;
+  addStudySchemeEntry: (input: CreateStudySchemeInput) => StudySchemeEntry;
+  addCourseOffering: (input: CreateCourseOfferingInput) => CourseOffering;
+  allocateTeacherToOffering: (
+    input: CreateAllocationInput,
+  ) => CourseAllocation;
+  addTimetableSlot: (input: CreateTimetableSlotInput) => TimetableSlot;
   registerUser: (input: CreateUserInput) => ManagedUser;
   toggleUserActive: (userId: string) => void;
   updateUserRoles: (userId: string, roles: UserRole[]) => void;
@@ -201,6 +241,11 @@ const DEFAULT_STATE: PersistedErpState = {
   previousAcademicRecords: MOCK_PREVIOUS_ACADEMIC_RECORDS,
   transferCredits: MOCK_TRANSFER_CREDITS,
   studentDocuments: MOCK_STUDENT_DOCUMENTS,
+  courses: MOCK_COURSES,
+  studySchemes: MOCK_STUDY_SCHEMES,
+  courseOfferings: MOCK_COURSE_OFFERINGS,
+  courseAllocations: MOCK_COURSE_ALLOCATIONS,
+  timetableSlots: MOCK_TIMETABLE_SLOTS,
 };
 
 const ErpContext = createContext<ErpContextValue | null>(null);
@@ -260,6 +305,12 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
             transferCredits: parsed.transferCredits ?? MOCK_TRANSFER_CREDITS,
             studentDocuments:
               parsed.studentDocuments ?? MOCK_STUDENT_DOCUMENTS,
+            courses: parsed.courses ?? MOCK_COURSES,
+            studySchemes: parsed.studySchemes ?? MOCK_STUDY_SCHEMES,
+            courseOfferings: parsed.courseOfferings ?? MOCK_COURSE_OFFERINGS,
+            courseAllocations:
+              parsed.courseAllocations ?? MOCK_COURSE_ALLOCATIONS,
+            timetableSlots: parsed.timetableSlots ?? MOCK_TIMETABLE_SLOTS,
           });
         }
       } catch {
@@ -1251,6 +1302,129 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const addCourse = (input: CreateCourseInput): Course => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createCourseRecord(input, state.courses, state.departments);
+    setState((prev) => ({
+      ...prev,
+      courses: [created, ...prev.courses],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Course",
+          "institution",
+          `${created.courseCode} — ${created.title}`,
+          `${created.creditHours} Cr.Hrs (${created.theoryCredits} Theory + ${created.labCredits} Lab).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const addStudySchemeEntry = (
+    input: CreateStudySchemeInput,
+  ): StudySchemeEntry => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createStudySchemeEntryRecord(
+      input,
+      state.studySchemes,
+      state.programs,
+      state.academicSessions,
+      state.courses,
+    );
+    setState((prev) => ({
+      ...prev,
+      studySchemes: [created, ...prev.studySchemes],
+    }));
+    return created;
+  };
+
+  const addCourseOffering = (
+    input: CreateCourseOfferingInput,
+  ): CourseOffering => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createCourseOfferingRecord(
+      input,
+      state.courseOfferings,
+      state.courses,
+      state.semesters,
+    );
+    setState((prev) => ({
+      ...prev,
+      courseOfferings: [created, ...prev.courseOfferings],
+    }));
+    return created;
+  };
+
+  const allocateTeacherToOffering = (
+    input: CreateAllocationInput,
+  ): CourseAllocation => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createAllocationRecord(
+      input,
+      state.courseAllocations,
+      state.courseOfferings,
+      state.managedUsers,
+    );
+    setState((prev) => ({
+      ...prev,
+      courseAllocations: [created, ...prev.courseAllocations],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Allocated Teacher to Course",
+          "institution",
+          created.courseOfferingId,
+          `Assigned teacher ${created.teacherUserId}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const addTimetableSlot = (
+    input: CreateTimetableSlotInput,
+  ): TimetableSlot => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createTimetableSlotRecord(
+      input,
+      state.timetableSlots,
+      state.courseOfferings,
+    );
+    setState((prev) => ({
+      ...prev,
+      timetableSlots: [created, ...prev.timetableSlots],
+    }));
+    return created;
+  };
+
   const resetDemoState = () => {
     setState(DEFAULT_STATE);
     try {
@@ -1288,6 +1462,11 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         addPreviousAcademicRecord,
         addTransferCredit,
         addStudentDocument,
+        addCourse,
+        addStudySchemeEntry,
+        addCourseOffering,
+        allocateTeacherToOffering,
+        addTimetableSlot,
         registerUser,
         toggleUserActive,
         updateUserRoles,

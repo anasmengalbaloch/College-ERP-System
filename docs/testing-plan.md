@@ -77,3 +77,10 @@
 - [x] `/students` supports tenant-scoped Students Directory, Admission Applications intake + Approve/Reject enrollment workflow, and Transfer & Migration view.
 - [x] `/students/[id]` supports student status lifecycle (`active`, `graduated`, `withdrawn`, `suspended`, `migrated`) with immutable history, previous academic records, transferred course credits, and document checklist.
 - [x] `npm test` passes `tests/phase5-students.test.ts` (auto Registration & Roll Number generation, duplicate CNIC guard, transfer credits, and `/students` RBAC).
+
+---
+
+## 7. Phase 6 Test Checklist
+
+- [x] `/academics` supports tenant-scoped Courses Catalog (with theory + lab credit hours & prerequisites), Study Schemes, Course Offerings & Teacher Allocations, and Timetable Builder.
+- [x] `npm test` passes `tests/phase6-academics.test.ts` (duplicate course code checks, cross-tenant guards, timetable room clash detection, and `/academics` RBAC).

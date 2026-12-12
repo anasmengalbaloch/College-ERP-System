@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   Building2,
   Database,
   GraduationCap,
@@ -29,6 +30,7 @@ const ICON_MAP: Record<NavItem["icon"], React.ComponentType<{ className?: string
   dashboard: LayoutDashboard,
   colleges: Building2,
   college_setup: GraduationCap,
+  academics: BookOpen,
   students: UserCheck,
   users: Users,
   database: Database,
