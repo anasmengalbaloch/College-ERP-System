@@ -1,0 +1,6 @@
+{
+  "name": "Quick Campus ERP",
+  "description": "Multi-tenant College ERP System by QuickTouch Technologies Ltd.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

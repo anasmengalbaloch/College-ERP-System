@@ -1,0 +1,2848 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+import type {
+  Institution,
+  InstitutionStatus,
+  PlatformAuditEvent,
+  PlatformNotification,
+  PlatformSettings,
+  SessionUser,
+  UserRole,
+} from "@/types/erp";
+import {
+  DEFAULT_DEMO_USER,
+  DEFAULT_PLATFORM_SETTINGS,
+  MOCK_AUDIT_EVENTS,
+  MOCK_INSTITUTIONS,
+  MOCK_NOTIFICATIONS,
+} from "@/features/institutions/mock-data";
+import {
+  createInstitutionRecord,
+  transitionInstitutionStatus,
+  updateInstitutionPolicy,
+} from "@/features/institutions/service";
+import type {
+  CreateInstitutionInput,
+  UpdateInstitutionSettingsInput,
+} from "@/features/institutions/schemas";
+import type { ProfileUpdateInput } from "@/features/auth/schemas";
+import {
+  MOCK_LOGIN_HISTORY,
+  MOCK_MANAGED_USERS,
+} from "@/features/users/mock-data";
+import type { CreateUserInput } from "@/features/users/schemas";
+import {
+  createManagedUserRecord,
+  toSessionUser,
+} from "@/features/users/service";
+import type { LoginHistoryEntry, ManagedUser } from "@/features/users/types";
+import {
+  MOCK_ACADEMIC_SESSIONS,
+  MOCK_DEPARTMENTS,
+  MOCK_PROGRAMS,
+  MOCK_SECTIONS,
+  MOCK_SEMESTERS,
+} from "@/features/college-structure/mock-data";
+import {
+  MOCK_COURSE_ALLOCATIONS,
+  MOCK_COURSE_OFFERINGS,
+  MOCK_COURSES,
+  MOCK_STUDY_SCHEMES,
+  MOCK_TIMETABLE_SLOTS,
+} from "@/features/academics/mock-data";
+import type {
+  CreateAllocationInput,
+  CreateCourseInput,
+  CreateCourseOfferingInput,
+  CreateStudySchemeInput,
+  CreateTimetableSlotInput,
+} from "@/features/academics/schemas";
+import {
+  createAllocationRecord,
+  createCourseOfferingRecord,
+  createCourseRecord,
+  createStudySchemeEntryRecord,
+  createTimetableSlotRecord,
+  transitionCourseOfferingStatusRecord,
+} from "@/features/academics/service";
+import type {
+  Course,
+  CourseAllocation,
+  CourseOffering,
+  StudySchemeEntry,
+  TimetableSlot,
+} from "@/features/academics/types";
+import type {
+  CreateAcademicSessionInput,
+  CreateDepartmentInput,
+  CreateProgramInput,
+  CreateSectionInput,
+  CreateSemesterInput,
+} from "@/features/college-structure/schemas";
+import {
+  createAcademicSessionRecord,
+  createDepartmentRecord,
+  createProgramRecord,
+  createSectionRecord,
+  createSemesterRecord,
+  transitionSemesterStatusRecord,
+} from "@/features/college-structure/service";
+import type {
+  AcademicSession,
+  ClassSection,
+  DegreeProgram,
+  Department,
+  Semester,
+  SemesterStatus,
+} from "@/features/college-structure/types";
+import {
+  MOCK_ADMISSION_APPLICATIONS,
+  MOCK_PREVIOUS_ACADEMIC_RECORDS,
+  MOCK_STUDENT_DOCUMENTS,
+  MOCK_STUDENT_STATUS_HISTORY,
+  MOCK_STUDENTS,
+  MOCK_TRANSFER_CREDITS,
+} from "@/features/students/mock-data";
+import type {
+  AdmissionApplicationInput,
+  PreviousAcademicInput,
+  RegisterStudentInput,
+  TransferCreditInput,
+} from "@/features/students/schemas";
+import {
+  createAdmissionApplicationRecord,
+  createPreviousAcademicRecord,
+  createStudentRecord,
+  createTransferCreditRecord,
+  transitionStudentStatusRecord,
+} from "@/features/students/service";
+import type {
+  AdmissionApplication,
+  PreviousAcademicRecord,
+  StudentDocument,
+  StudentRecord,
+  StudentStatus,
+  StudentStatusHistoryEntry,
+  TransferCreditRecord,
+} from "@/features/students/types";
+import {
+  MOCK_ASSESSMENTS,
+  MOCK_COMPILED_RESULTS,
+  MOCK_EXAMINATIONS,
+  MOCK_GRADING_POLICIES,
+  MOCK_MARKS,
+  MOCK_RESULT_CORRECTIONS,
+} from "@/features/exams/mock-data";
+import type {
+  CreateAssessmentInput,
+  CreateExaminationInput,
+  ResultCorrectionInput,
+  UpdateGradingPolicyInput,
+  UpsertMarkEntryInput,
+} from "@/features/exams/schemas";
+import {
+  applyResultCorrectionRecord,
+  compileExaminationResults,
+  createAssessmentRecord,
+  createExaminationRecord,
+  recalculateAllStudentGpaCgpa,
+  transitionExaminationStatusRecord,
+  transitionMarkVerificationRecord,
+  transitionResultStatusForExam,
+  updateGradingPolicyRecord,
+  upsertMarkEntryRecord,
+} from "@/features/exams/service";
+import type {
+  Assessment,
+  CompiledResult,
+  ExamStatus,
+  Examination,
+  GradingPolicy,
+  MarkEntry,
+  MarksVerificationStatus,
+  ResultCorrectionEntry,
+  ResultStatus,
+} from "@/features/exams/types";
+import {
+  MOCK_FEE_CONCESSIONS,
+  MOCK_FEE_PAYMENTS,
+  MOCK_FEE_STRUCTURES,
+  MOCK_FEE_VOUCHERS,
+} from "@/features/finance/mock-data";
+import type {
+  CreateFeeConcessionInput,
+  CreateFeeStructureInput,
+  GenerateFeeVoucherInput,
+  RecordFeePaymentInput,
+} from "@/features/finance/schemas";
+import {
+  applyLateFeeToVoucherRecord,
+  cancelFeeVoucherRecord,
+  createFeeConcessionRecord,
+  createFeeStructureRecord,
+  generateFeeVoucherRecord,
+  recordFeePaymentRecord,
+} from "@/features/finance/service";
+import type {
+  FeeConcession,
+  FeePayment,
+  FeeStructure,
+  FeeVoucher,
+} from "@/features/finance/types";
+import {
+  MOCK_ATTENDANCE_RECORDS,
+  MOCK_EMPLOYEES,
+  MOCK_EMPLOYEE_SERVICE_HISTORY,
+  MOCK_LEAVE_REQUESTS,
+  MOCK_SALARY_RECORDS,
+} from "@/features/attendance-hr/mock-data";
+import type {
+  CreateEmployeeInput,
+  CreateSalaryRecordInput,
+  MarkEmployeeAttendanceInput,
+  MarkStudentAttendanceInput,
+  SubmitLeaveRequestInput,
+} from "@/features/attendance-hr/schemas";
+import {
+  createEmployeeRecord,
+  createSalaryRecord,
+  markEmployeeAttendanceRecord,
+  markStudentAttendanceBatch,
+  reviewLeaveRequestRecord,
+  submitLeaveRequestRecord,
+  toggleAttendanceSessionLock,
+  transitionEmployeeStatusRecord,
+  transitionSalaryStatusRecord,
+} from "@/features/attendance-hr/service";
+import type {
+  AttendanceRecord,
+  EmployeeRecord,
+  EmployeeServiceHistoryEntry,
+  EmployeeStatus,
+  LeaveRequest,
+  SalaryRecord,
+  SalaryStatus,
+} from "@/features/attendance-hr/types";
+import {
+  MOCK_BOOK_ISSUES,
+  MOCK_LIBRARY_BOOKS,
+} from "@/features/library/mock-data";
+import type {
+  CreateLibraryBookInput,
+  IssueLibraryBookInput,
+} from "@/features/library/schemas";
+import {
+  createLibraryBookRecord,
+  issueLibraryBookRecord,
+  markLibraryFinePaidRecord,
+  returnLibraryBookRecord,
+} from "@/features/library/service";
+import type { BookIssueRecord, LibraryBook } from "@/features/library/types";
+import {
+  assertTenantPermission,
+  AuthorizationError,
+  hasModulePermission,
+} from "@/lib/permissions/rbac";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getSupabaseEnvConfig } from "@/lib/supabase/config";
+
+const STORAGE_KEY = "quick-campus-erp-phase3-v1";
+
+interface PersistedErpState {
+  isAuthenticated: boolean;
+  user: SessionUser;
+  institutions: Institution[];
+  managedUsers: ManagedUser[];
+  loginHistory: LoginHistoryEntry[];
+  auditEvents: PlatformAuditEvent[];
+  notifications: PlatformNotification[];
+  platformSettings: PlatformSettings;
+  departments: Department[];
+  programs: DegreeProgram[];
+  academicSessions: AcademicSession[];
+  semesters: Semester[];
+  sections: ClassSection[];
+  admissionApplications: AdmissionApplication[];
+  students: StudentRecord[];
+  studentStatusHistory: StudentStatusHistoryEntry[];
+  previousAcademicRecords: PreviousAcademicRecord[];
+  transferCredits: TransferCreditRecord[];
+  studentDocuments: StudentDocument[];
+  courses: Course[];
+  studySchemes: StudySchemeEntry[];
+  courseOfferings: CourseOffering[];
+  courseAllocations: CourseAllocation[];
+  timetableSlots: TimetableSlot[];
+  gradingPolicies: GradingPolicy[];
+  examinations: Examination[];
+  assessments: Assessment[];
+  marks: MarkEntry[];
+  results: CompiledResult[];
+  resultCorrections: ResultCorrectionEntry[];
+  feeStructures: FeeStructure[];
+  feeConcessions: FeeConcession[];
+  feeVouchers: FeeVoucher[];
+  feePayments: FeePayment[];
+  employees: EmployeeRecord[];
+  employeeServiceHistory: EmployeeServiceHistoryEntry[];
+  attendanceRecords: AttendanceRecord[];
+  leaveRequests: LeaveRequest[];
+  salaryRecords: SalaryRecord[];
+  libraryBooks: LibraryBook[];
+  bookIssues: BookIssueRecord[];
+}
+
+interface ErpContextValue extends PersistedErpState {
+  hydrated: boolean;
+  login: (email: string) => { ok: boolean; error?: string };
+  switchDemoUser: (userId: string) => { ok: boolean; error?: string };
+  logout: () => void;
+  updateProfile: (input: ProfileUpdateInput) => void;
+  registerInstitution: (input: CreateInstitutionInput) => Institution;
+  changeInstitutionStatus: (id: string, nextStatus: InstitutionStatus) => void;
+  saveInstitutionSettings: (id: string, input: UpdateInstitutionSettingsInput) => void;
+  updateInstitutionLogo: (id: string, logoUrl: string) => void;
+  addDepartment: (input: CreateDepartmentInput) => Department;
+  toggleDepartmentActive: (id: string) => void;
+  addProgram: (input: CreateProgramInput) => DegreeProgram;
+  addAcademicSession: (input: CreateAcademicSessionInput) => AcademicSession;
+  setCurrentAcademicSession: (id: string) => void;
+  addSemester: (input: CreateSemesterInput) => Semester;
+  transitionSemesterStatus: (id: string, nextStatus: SemesterStatus) => void;
+  addSection: (input: CreateSectionInput) => ClassSection;
+  submitAdmissionApplication: (
+    input: AdmissionApplicationInput,
+  ) => AdmissionApplication;
+  reviewAdmissionApplication: (
+    id: string,
+    decision: "approved" | "rejected",
+  ) => StudentRecord | null;
+  registerStudent: (input: RegisterStudentInput) => StudentRecord;
+  changeStudentStatus: (
+    studentId: string,
+    nextStatus: StudentStatus,
+    reason: string,
+  ) => void;
+  addPreviousAcademicRecord: (
+    input: PreviousAcademicInput,
+  ) => PreviousAcademicRecord;
+  addTransferCredit: (input: TransferCreditInput) => TransferCreditRecord;
+  addStudentDocument: (doc: {
+    institutionId: string;
+    studentId: string;
+    documentType: StudentDocument["documentType"];
+    title: string;
+    fileName: string;
+  }) => void;
+  addCourse: (input: CreateCourseInput) => Course;
+  addStudySchemeEntry: (input: CreateStudySchemeInput) => StudySchemeEntry;
+  addCourseOffering: (input: CreateCourseOfferingInput) => CourseOffering;
+  transitionCourseOfferingStatus: (
+    id: string,
+    nextStatus: CourseOffering["status"],
+  ) => void;
+  allocateTeacherToOffering: (
+    input: CreateAllocationInput,
+  ) => CourseAllocation;
+  addTimetableSlot: (input: CreateTimetableSlotInput) => TimetableSlot;
+  updateGradingPolicy: (input: UpdateGradingPolicyInput) => void;
+  addExamination: (input: CreateExaminationInput) => Examination;
+  transitionExaminationStatus: (id: string, nextStatus: ExamStatus) => void;
+  addAssessment: (input: CreateAssessmentInput) => Assessment;
+  saveMarkEntry: (input: UpsertMarkEntryInput) => MarkEntry;
+  transitionMarkVerification: (
+    markId: string,
+    nextStatus: MarksVerificationStatus,
+  ) => void;
+  compileResultsForExam: (examinationId: string) => CompiledResult[];
+  transitionExamResultsStatus: (
+    examinationId: string,
+    nextStatus: ResultStatus,
+  ) => void;
+  applyResultCorrection: (input: ResultCorrectionInput) => ResultCorrectionEntry;
+  addFeeStructure: (input: CreateFeeStructureInput) => FeeStructure;
+  toggleFeeStructureActive: (id: string) => void;
+  addFeeConcession: (input: CreateFeeConcessionInput) => FeeConcession;
+  toggleFeeConcessionActive: (id: string) => void;
+  generateFeeVoucher: (input: GenerateFeeVoucherInput) => FeeVoucher;
+  bulkGenerateSemesterVouchers: (params: {
+    institutionId: string;
+    programId: string;
+    semesterId: string;
+    issueDate: string;
+    dueDate: string;
+  }) => FeeVoucher[];
+  applyVoucherLateFee: (voucherId: string, lateFeePkr: number) => void;
+  cancelFeeVoucher: (voucherId: string) => void;
+  recordFeePayment: (input: RecordFeePaymentInput) => FeePayment;
+  markStudentAttendance: (input: MarkStudentAttendanceInput) => AttendanceRecord[];
+  setAttendanceSessionLock: (params: {
+    institutionId: string;
+    attendanceDate: string;
+    courseOfferingId: string;
+    locked: boolean;
+  }) => void;
+  markEmployeeAttendance: (input: MarkEmployeeAttendanceInput) => AttendanceRecord[];
+  addEmployee: (input: CreateEmployeeInput) => EmployeeRecord;
+  changeEmployeeStatus: (
+    employeeId: string,
+    nextStatus: EmployeeStatus,
+    note: string,
+  ) => void;
+  submitLeaveRequest: (input: SubmitLeaveRequestInput) => LeaveRequest;
+  reviewLeaveRequest: (
+    leaveId: string,
+    decision: "approved" | "rejected",
+  ) => void;
+  addSalaryRecord: (input: CreateSalaryRecordInput) => SalaryRecord;
+  transitionSalaryStatus: (salaryId: string, nextStatus: SalaryStatus) => void;
+  addLibraryBook: (input: CreateLibraryBookInput) => LibraryBook;
+  issueLibraryBook: (input: IssueLibraryBookInput) => BookIssueRecord;
+  returnLibraryBook: (params: {
+    issueId: string;
+    returnedAt: string;
+    fineWaived?: boolean;
+  }) => void;
+  markLibraryFinePaid: (issueId: string) => void;
+  publishNotification: (input: {
+    institutionId?: string | null;
+    title: string;
+    message: string;
+    category: PlatformNotification["category"];
+  }) => PlatformNotification;
+  registerUser: (input: CreateUserInput) => ManagedUser;
+  toggleUserActive: (userId: string) => void;
+  updateUserRoles: (userId: string, roles: UserRole[]) => void;
+  recordAccessDenied: (pathname: string, missingModule: string) => void;
+  savePlatformSettings: (nextSettings: PlatformSettings) => void;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  resetDemoState: () => void;
+}
+
+const DEFAULT_STATE: PersistedErpState = {
+  isAuthenticated: true,
+  user: {
+    ...DEFAULT_DEMO_USER,
+    roles: ["platform_super_admin"],
+    isActive: true,
+  },
+  institutions: MOCK_INSTITUTIONS,
+  managedUsers: MOCK_MANAGED_USERS,
+  loginHistory: MOCK_LOGIN_HISTORY,
+  auditEvents: MOCK_AUDIT_EVENTS,
+  notifications: MOCK_NOTIFICATIONS,
+  platformSettings: DEFAULT_PLATFORM_SETTINGS,
+  departments: MOCK_DEPARTMENTS,
+  programs: MOCK_PROGRAMS,
+  academicSessions: MOCK_ACADEMIC_SESSIONS,
+  semesters: MOCK_SEMESTERS,
+  sections: MOCK_SECTIONS,
+  admissionApplications: MOCK_ADMISSION_APPLICATIONS,
+  students: MOCK_STUDENTS,
+  studentStatusHistory: MOCK_STUDENT_STATUS_HISTORY,
+  previousAcademicRecords: MOCK_PREVIOUS_ACADEMIC_RECORDS,
+  transferCredits: MOCK_TRANSFER_CREDITS,
+  studentDocuments: MOCK_STUDENT_DOCUMENTS,
+  courses: MOCK_COURSES,
+  studySchemes: MOCK_STUDY_SCHEMES,
+  courseOfferings: MOCK_COURSE_OFFERINGS,
+  courseAllocations: MOCK_COURSE_ALLOCATIONS,
+  timetableSlots: MOCK_TIMETABLE_SLOTS,
+  gradingPolicies: MOCK_GRADING_POLICIES,
+  examinations: MOCK_EXAMINATIONS,
+  assessments: MOCK_ASSESSMENTS,
+  marks: MOCK_MARKS,
+  results: MOCK_COMPILED_RESULTS,
+  resultCorrections: MOCK_RESULT_CORRECTIONS,
+  feeStructures: MOCK_FEE_STRUCTURES,
+  feeConcessions: MOCK_FEE_CONCESSIONS,
+  feeVouchers: MOCK_FEE_VOUCHERS,
+  feePayments: MOCK_FEE_PAYMENTS,
+  employees: MOCK_EMPLOYEES,
+  employeeServiceHistory: MOCK_EMPLOYEE_SERVICE_HISTORY,
+  attendanceRecords: MOCK_ATTENDANCE_RECORDS,
+  leaveRequests: MOCK_LEAVE_REQUESTS,
+  salaryRecords: MOCK_SALARY_RECORDS,
+  libraryBooks: MOCK_LIBRARY_BOOKS,
+  bookIssues: MOCK_BOOK_ISSUES,
+};
+
+const ErpContext = createContext<ErpContextValue | null>(null);
+
+function makeAuditEvent(
+  user: SessionUser,
+  action: string,
+  targetType: PlatformAuditEvent["targetType"],
+  targetName: string,
+  details: string,
+): PlatformAuditEvent {
+  return {
+    id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    actorName: user.fullName,
+    actorRole: user.role,
+    action,
+    targetType,
+    targetName,
+    details,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function ErpProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<PersistedErpState>(DEFAULT_STATE);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<PersistedErpState>;
+          setState({
+            isAuthenticated: parsed.isAuthenticated ?? true,
+            user: parsed.user ?? DEFAULT_STATE.user,
+            institutions: parsed.institutions ?? MOCK_INSTITUTIONS,
+            managedUsers: parsed.managedUsers ?? MOCK_MANAGED_USERS,
+            loginHistory: parsed.loginHistory ?? MOCK_LOGIN_HISTORY,
+            auditEvents: parsed.auditEvents ?? MOCK_AUDIT_EVENTS,
+            notifications: parsed.notifications ?? MOCK_NOTIFICATIONS,
+            platformSettings: parsed.platformSettings ?? DEFAULT_PLATFORM_SETTINGS,
+            departments: parsed.departments ?? MOCK_DEPARTMENTS,
+            programs: parsed.programs ?? MOCK_PROGRAMS,
+            academicSessions: parsed.academicSessions ?? MOCK_ACADEMIC_SESSIONS,
+            semesters: parsed.semesters ?? MOCK_SEMESTERS,
+            sections: parsed.sections ?? MOCK_SECTIONS,
+            admissionApplications:
+              parsed.admissionApplications ?? MOCK_ADMISSION_APPLICATIONS,
+            students: parsed.students ?? MOCK_STUDENTS,
+            studentStatusHistory:
+              parsed.studentStatusHistory ?? MOCK_STUDENT_STATUS_HISTORY,
+            previousAcademicRecords:
+              parsed.previousAcademicRecords ?? MOCK_PREVIOUS_ACADEMIC_RECORDS,
+            transferCredits: parsed.transferCredits ?? MOCK_TRANSFER_CREDITS,
+            studentDocuments:
+              parsed.studentDocuments ?? MOCK_STUDENT_DOCUMENTS,
+            courses: parsed.courses ?? MOCK_COURSES,
+            studySchemes: parsed.studySchemes ?? MOCK_STUDY_SCHEMES,
+            courseOfferings: parsed.courseOfferings ?? MOCK_COURSE_OFFERINGS,
+            courseAllocations:
+              parsed.courseAllocations ?? MOCK_COURSE_ALLOCATIONS,
+            timetableSlots: parsed.timetableSlots ?? MOCK_TIMETABLE_SLOTS,
+            gradingPolicies: parsed.gradingPolicies ?? MOCK_GRADING_POLICIES,
+            examinations: parsed.examinations ?? MOCK_EXAMINATIONS,
+            assessments: parsed.assessments ?? MOCK_ASSESSMENTS,
+            marks: parsed.marks ?? MOCK_MARKS,
+            results: parsed.results ?? MOCK_COMPILED_RESULTS,
+            resultCorrections:
+              parsed.resultCorrections ?? MOCK_RESULT_CORRECTIONS,
+            feeStructures: parsed.feeStructures ?? MOCK_FEE_STRUCTURES,
+            feeConcessions: parsed.feeConcessions ?? MOCK_FEE_CONCESSIONS,
+            feeVouchers: parsed.feeVouchers ?? MOCK_FEE_VOUCHERS,
+            feePayments: parsed.feePayments ?? MOCK_FEE_PAYMENTS,
+            employees: parsed.employees ?? MOCK_EMPLOYEES,
+            employeeServiceHistory:
+              parsed.employeeServiceHistory ?? MOCK_EMPLOYEE_SERVICE_HISTORY,
+            attendanceRecords:
+              parsed.attendanceRecords ?? MOCK_ATTENDANCE_RECORDS,
+            leaveRequests: parsed.leaveRequests ?? MOCK_LEAVE_REQUESTS,
+            salaryRecords: parsed.salaryRecords ?? MOCK_SALARY_RECORDS,
+            libraryBooks: parsed.libraryBooks ?? MOCK_LIBRARY_BOOKS,
+            bookIssues: parsed.bookIssues ?? MOCK_BOOK_ISSUES,
+          });
+        }
+      } catch {
+        // Fall back to clean defaults if localStorage is unavailable or malformed
+      } finally {
+        setHydrated(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota errors in demo mode
+    }
+  }, [state, hydrated]);
+
+  const login = (email: string): { ok: boolean; error?: string } => {
+    const normalized = email.trim().toLowerCase();
+    const matched = state.managedUsers.find(
+      (u) => u.email.toLowerCase() === normalized,
+    );
+
+    if (matched && !matched.isActive) {
+      setState((prev) => ({
+        ...prev,
+        loginHistory: [
+          {
+            id: `lh-${Date.now()}`,
+            userId: matched.id,
+            userName: matched.fullName,
+            email: matched.email,
+            role: matched.roles[0] ?? "student",
+            institutionId: matched.institutionId,
+            outcome: "blocked_inactive",
+            details: "Blocked sign-in attempt for deactivated account.",
+            createdAt: new Date().toISOString(),
+          },
+          ...prev.loginHistory,
+        ],
+      }));
+      return {
+        ok: false,
+        error: "This account is deactivated. Contact your College Admin or Super Admin.",
+      };
+    }
+
+    const nextUser: SessionUser = matched
+      ? toSessionUser(matched)
+      : {
+          ...state.user,
+          email: normalized || state.user.email,
+        };
+
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      isAuthenticated: true,
+      user: nextUser,
+      managedUsers: prev.managedUsers.map((u) =>
+        u.id === nextUser.id ? { ...u, lastLoginAt: now } : u,
+      ),
+      loginHistory: [
+        {
+          id: `lh-${Date.now()}`,
+          userId: nextUser.id,
+          userName: nextUser.fullName,
+          email: nextUser.email,
+          role: nextUser.role,
+          institutionId: nextUser.institutionId,
+          outcome: "success",
+          details: `Signed in as ${nextUser.role} (${nextUser.organization}).`,
+          createdAt: now,
+        },
+        ...prev.loginHistory,
+      ],
+      auditEvents: [
+        makeAuditEvent(
+          nextUser,
+          "Signed In",
+          "auth",
+          nextUser.email,
+          `Authenticated as ${nextUser.role} (${nextUser.organization}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return { ok: true };
+  };
+
+  const switchDemoUser = (userId: string): { ok: boolean; error?: string } => {
+    const target = state.managedUsers.find((u) => u.id === userId);
+    if (!target) {
+      return { ok: false, error: "Demo user not found." };
+    }
+    if (!target.isActive) {
+      return {
+        ok: false,
+        error: `${target.fullName} is deactivated. Re-activate the account first.`,
+      };
+    }
+    const nextUser = toSessionUser(target);
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      isAuthenticated: true,
+      user: nextUser,
+      managedUsers: prev.managedUsers.map((u) =>
+        u.id === target.id ? { ...u, lastLoginAt: now } : u,
+      ),
+      loginHistory: [
+        {
+          id: `lh-${Date.now()}`,
+          userId: nextUser.id,
+          userName: nextUser.fullName,
+          email: nextUser.email,
+          role: nextUser.role,
+          institutionId: nextUser.institutionId,
+          outcome: "success",
+          details: `Switched active RBAC persona to ${nextUser.roles?.join(", ") ?? nextUser.role}.`,
+          createdAt: now,
+        },
+        ...prev.loginHistory,
+      ],
+      auditEvents: [
+        makeAuditEvent(
+          nextUser,
+          "Switched Active Role Persona",
+          "auth",
+          nextUser.fullName,
+          `Active session switched to ${nextUser.roles?.join(" + ") ?? nextUser.role} (${nextUser.organization}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return { ok: true };
+  };
+
+  const logout = () => {
+    if (getSupabaseEnvConfig().isConfigured) {
+      try {
+        void createSupabaseBrowserClient().auth.signOut();
+      } catch {
+        // Ignore signOut errors if client is unavailable
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      isAuthenticated: false,
+    }));
+  };
+
+  const updateProfile = (input: ProfileUpdateInput) => {
+    setState((prev) => {
+      const nextUser: SessionUser = {
+        ...prev.user,
+        fullName: input.fullName,
+        phone: input.phone,
+        designation: input.designation,
+      };
+      return {
+        ...prev,
+        user: nextUser,
+        managedUsers: prev.managedUsers.map((u) =>
+          u.id === nextUser.id
+            ? {
+                ...u,
+                fullName: input.fullName,
+                phone: input.phone,
+                designation: input.designation,
+              }
+            : u,
+        ),
+        auditEvents: [
+          makeAuditEvent(
+            nextUser,
+            "Updated Profile",
+            "profile",
+            nextUser.fullName,
+            "Updated user profile information.",
+          ),
+          ...prev.auditEvents,
+        ],
+      };
+    });
+  };
+
+  const registerInstitution = (input: CreateInstitutionInput): Institution => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "platform_colleges",
+      action: "create",
+    });
+    const created = createInstitutionRecord(input, state.institutions);
+    setState((prev) => ({
+      ...prev,
+      institutions: [created, ...prev.institutions],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Registered College",
+          "institution",
+          created.name,
+          `Registered ${created.code} (${created.city}, ${created.province}) with status "${created.status}".`,
+        ),
+        ...prev.auditEvents,
+      ],
+      notifications: [
+        {
+          id: `notif-${Date.now()}`,
+          title: `New College Added: ${created.code}`,
+          message: `${created.name} was registered with status ${created.status}.`,
+          category: "approval",
+          read: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.notifications,
+      ],
+    }));
+    return created;
+  };
+
+  const changeInstitutionStatus = (id: string, nextStatus: InstitutionStatus) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "platform_colleges",
+      action: "approve",
+    });
+    setState((prev) => {
+      const target = prev.institutions.find((inst) => inst.id === id);
+      if (!target) return prev;
+      return {
+        ...prev,
+        institutions: prev.institutions.map((inst) =>
+          inst.id === id ? transitionInstitutionStatus(inst, nextStatus) : inst,
+        ),
+        auditEvents: [
+          makeAuditEvent(
+            prev.user,
+            `Changed Status to ${nextStatus}`,
+            "institution",
+            target.name,
+            `College ${target.code} transitioned from "${target.status}" to "${nextStatus}".`,
+          ),
+          ...prev.auditEvents,
+        ],
+      };
+    });
+  };
+
+  const saveInstitutionSettings = (
+    id: string,
+    input: UpdateInstitutionSettingsInput,
+  ) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_settings",
+      action: "update",
+      targetInstitutionId: id,
+    });
+    setState((prev) => {
+      const target = prev.institutions.find((inst) => inst.id === id);
+      if (!target) return prev;
+      return {
+        ...prev,
+        institutions: prev.institutions.map((inst) =>
+          inst.id === id ? updateInstitutionPolicy(inst, input) : inst,
+        ),
+        auditEvents: [
+          makeAuditEvent(
+            prev.user,
+            "Updated College Settings",
+            "institution",
+            target.name,
+            `Updated contact/academic policy (${input.scaleName}, attendance ${input.minAttendancePercentage}%).`,
+          ),
+          ...prev.auditEvents,
+        ],
+      };
+    });
+  };
+
+  const registerUser = (input: CreateUserInput): ManagedUser => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "users_roles",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createManagedUserRecord(
+      input,
+      state.managedUsers,
+      state.institutions,
+    );
+    setState((prev) => ({
+      ...prev,
+      managedUsers: [created, ...prev.managedUsers],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created User Account",
+          "auth",
+          created.email,
+          `Assigned roles [${created.roles.join(", ")}] for ${created.institutionName}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const toggleUserActive = (userId: string) => {
+    const target = state.managedUsers.find((u) => u.id === userId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "users_roles",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      managedUsers: prev.managedUsers.map((u) =>
+        u.id === userId ? { ...u, isActive: !u.isActive } : u,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          target.isActive ? "Deactivated User" : "Activated User",
+          "auth",
+          target.email,
+          `${target.fullName} account ${target.isActive ? "deactivated" : "re-activated"}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const updateUserRoles = (userId: string, roles: UserRole[]) => {
+    if (roles.length === 0) return;
+    const target = state.managedUsers.find((u) => u.id === userId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "users_roles",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => {
+      const nextUsers = prev.managedUsers.map((u) =>
+        u.id === userId ? { ...u, roles } : u,
+      );
+      const updatedSession =
+        prev.user.id === userId
+          ? { ...prev.user, role: roles[0], roles }
+          : prev.user;
+      return {
+        ...prev,
+        user: updatedSession,
+        managedUsers: nextUsers,
+        auditEvents: [
+          makeAuditEvent(
+            prev.user,
+            "Updated User Roles",
+            "auth",
+            target.email,
+            `Updated roles for ${target.fullName} to [${roles.join(", ")}].`,
+          ),
+          ...prev.auditEvents,
+        ],
+      };
+    });
+  };
+
+  const recordAccessDenied = (pathname: string, missingModule: string) => {
+    setState((prev) => ({
+      ...prev,
+      loginHistory: [
+        {
+          id: `lh-${Date.now()}`,
+          userId: prev.user.id,
+          userName: prev.user.fullName,
+          email: prev.user.email,
+          role: prev.user.role,
+          institutionId: prev.user.institutionId,
+          outcome: "denied_permission",
+          details: `RBAC guard blocked route ${pathname} (missing "${missingModule}").`,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.loginHistory,
+      ],
+    }));
+  };
+
+  const savePlatformSettings = (nextSettings: PlatformSettings) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "system_settings",
+      action: "update",
+    });
+    setState((prev) => ({
+      ...prev,
+      platformSettings: nextSettings,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated System Settings",
+          "settings",
+          nextSettings.platformName,
+          "Updated central Quick Campus configuration and default academic thresholds.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const markNotificationRead = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) =>
+        n.id === id ? { ...n, read: true } : n,
+      ),
+    }));
+  };
+
+  const markAllNotificationsRead = () => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
+    }));
+  };
+
+  const publishNotification = (input: {
+    institutionId?: string | null;
+    title: string;
+    message: string;
+    category: PlatformNotification["category"];
+  }): PlatformNotification => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "reports",
+      action: "read",
+      targetInstitutionId: input.institutionId ?? undefined,
+    });
+    const created: PlatformNotification = {
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      institutionId: input.institutionId ?? state.user.institutionId ?? null,
+      title: input.title.trim(),
+      message: input.message.trim(),
+      category: input.category,
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      notifications: [created, ...prev.notifications],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Published Notification",
+          "institution",
+          created.title,
+          created.message,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const updateInstitutionLogo = (id: string, logoUrl: string) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_settings",
+      action: "update",
+      targetInstitutionId: id,
+    });
+    const target = state.institutions.find((i) => i.id === id);
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      institutions: prev.institutions.map((i) =>
+        i.id === id ? { ...i, logoUrl, updatedAt: new Date().toISOString() } : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated College Logo",
+          "institution",
+          target.name,
+          "Uploaded new institutional branding logo.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addDepartment = (input: CreateDepartmentInput): Department => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createDepartmentRecord(input, state.departments);
+    setState((prev) => ({
+      ...prev,
+      departments: [created, ...prev.departments],
+      institutions: prev.institutions.map((i) =>
+        i.id === input.institutionId
+          ? { ...i, departmentsCount: i.departmentsCount + 1 }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Department",
+          "institution",
+          `${created.code} — ${created.name}`,
+          `Added department under ${created.facultyGroup}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const toggleDepartmentActive = (id: string) => {
+    const target = state.departments.find((d) => d.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      departments: prev.departments.map((d) =>
+        d.id === id ? { ...d, isActive: !d.isActive } : d,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          target.isActive ? "Deactivated Department" : "Activated Department",
+          "institution",
+          target.name,
+          `Department ${target.code} marked ${target.isActive ? "inactive" : "active"}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addProgram = (input: CreateProgramInput): DegreeProgram => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createProgramRecord(input, state.programs, state.departments);
+    setState((prev) => ({
+      ...prev,
+      programs: [created, ...prev.programs],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Degree Program",
+          "institution",
+          `${created.code} — ${created.name}`,
+          `${created.degreeLevel} (${created.totalSemesters} semesters, ${created.minCreditHours} credit hrs).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const addAcademicSession = (
+    input: CreateAcademicSessionInput,
+  ): AcademicSession => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createAcademicSessionRecord(input, state.academicSessions);
+    setState((prev) => ({
+      ...prev,
+      academicSessions: [
+        created,
+        ...prev.academicSessions.map((s) =>
+          created.isCurrent && s.institutionId === created.institutionId
+            ? { ...s, isCurrent: false }
+            : s,
+        ),
+      ],
+      institutions: created.isCurrent
+        ? prev.institutions.map((i) =>
+            i.id === created.institutionId
+              ? { ...i, activeSession: created.title }
+              : i,
+          )
+        : prev.institutions,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Academic Session",
+          "institution",
+          created.title,
+          `Session ${created.code} (${created.startDate} to ${created.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const setCurrentAcademicSession = (id: string) => {
+    const target = state.academicSessions.find((s) => s.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      academicSessions: prev.academicSessions.map((s) =>
+        s.institutionId === target.institutionId
+          ? { ...s, isCurrent: s.id === id }
+          : s,
+      ),
+      institutions: prev.institutions.map((i) =>
+        i.id === target.institutionId
+          ? { ...i, activeSession: target.title }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Set Active Academic Session",
+          "institution",
+          target.title,
+          `Switched active session to ${target.code}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addSemester = (input: CreateSemesterInput): Semester => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createSemesterRecord(input, state.academicSessions);
+    setState((prev) => ({
+      ...prev,
+      semesters: [created, ...prev.semesters],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Semester",
+          "institution",
+          created.title,
+          `Semester #${created.semesterNumber} (${created.startDate} to ${created.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const transitionSemesterStatus = (id: string, nextStatus: SemesterStatus) => {
+    const target = state.semesters.find((s) => s.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) =>
+        s.id === id ? transitionSemesterStatusRecord(s, nextStatus) : s,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Semester Status",
+          "institution",
+          target.title,
+          `Transitioned semester from ${target.status} to ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addSection = (input: CreateSectionInput): ClassSection => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createSectionRecord(
+      input,
+      state.sections,
+      state.programs,
+      state.academicSessions,
+    );
+    setState((prev) => ({
+      ...prev,
+      sections: [created, ...prev.sections],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Class Section",
+          "institution",
+          `${created.name} (${created.shift})`,
+          `Added section with capacity ${created.capacity}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const submitAdmissionApplication = (
+    input: AdmissionApplicationInput,
+  ): AdmissionApplication => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createAdmissionApplicationRecord(
+      input,
+      state.admissionApplications,
+      state.institutions,
+    );
+    setState((prev) => ({
+      ...prev,
+      admissionApplications: [created, ...prev.admissionApplications],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Submitted Admission Application",
+          "institution",
+          created.applicationNo,
+          `${created.fullName} (${created.source}) applied.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const reviewAdmissionApplication = (
+    id: string,
+    decision: "approved" | "rejected",
+  ): StudentRecord | null => {
+    const app = state.admissionApplications.find((a) => a.id === id);
+    if (!app) return null;
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "approve",
+      targetInstitutionId: app.institutionId,
+    });
+
+    if (decision === "rejected") {
+      setState((prev) => ({
+        ...prev,
+        admissionApplications: prev.admissionApplications.map((a) =>
+          a.id === id ? { ...a, status: "rejected" } : a,
+        ),
+        auditEvents: [
+          makeAuditEvent(
+            prev.user,
+            "Rejected Admission Application",
+            "institution",
+            app.applicationNo,
+            `Application for ${app.fullName} rejected.`,
+          ),
+          ...prev.auditEvents,
+        ],
+      }));
+      return null;
+    }
+
+    const program = state.programs.find((p) => p.id === app.programId);
+    const createdStudent = createStudentRecord({
+      input: {
+        institutionId: app.institutionId,
+        fullName: app.fullName,
+        fatherName: app.fatherName,
+        cnicOrBForm: app.cnicOrBForm,
+        dateOfBirth: "2006-01-01",
+        gender: app.gender,
+        email: app.email,
+        phone: app.phone,
+        guardianPhone: app.phone,
+        domicileDistrict: app.domicileDistrict,
+        address: app.address,
+        departmentId: program?.departmentId ?? "",
+        programId: app.programId,
+        academicSessionId: app.academicSessionId,
+        currentSemesterNumber: 1,
+        sectionId: null,
+        isTransferStudent: app.isTransferApplicant,
+        previousInstitution: app.previousInstitution,
+      },
+      existingStudents: state.students,
+      institutions: state.institutions,
+      programs: state.programs,
+      sessions: state.academicSessions,
+      admissionSource: app.source,
+    });
+
+    const historyEntry: StudentStatusHistoryEntry = {
+      id: `ssh-${Date.now()}`,
+      institutionId: createdStudent.institutionId,
+      studentId: createdStudent.id,
+      previousStatus: null,
+      newStatus: "active",
+      reason: `Admitted via application ${app.applicationNo}`,
+      changedByName: state.user.fullName,
+      changedAt: createdStudent.enrolledAt,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      admissionApplications: prev.admissionApplications.map((a) =>
+        a.id === id ? { ...a, status: "approved" } : a,
+      ),
+      students: [createdStudent, ...prev.students],
+      studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
+      institutions: prev.institutions.map((i) =>
+        i.id === createdStudent.institutionId
+          ? { ...i, studentsCount: i.studentsCount + 1 }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Approved Admission & Enrolled Student",
+          "institution",
+          createdStudent.registrationNumber,
+          `${createdStudent.fullName} enrolled (${createdStudent.rollNumber}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+
+    return createdStudent;
+  };
+
+  const registerStudent = (input: RegisterStudentInput): StudentRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createStudentRecord({
+      input,
+      existingStudents: state.students,
+      institutions: state.institutions,
+      programs: state.programs,
+      sessions: state.academicSessions,
+      admissionSource: "manual",
+    });
+    const historyEntry: StudentStatusHistoryEntry = {
+      id: `ssh-${Date.now()}`,
+      institutionId: created.institutionId,
+      studentId: created.id,
+      previousStatus: null,
+      newStatus: "active",
+      reason: created.isTransferStudent
+        ? `Transfer student registered from ${created.previousInstitution ?? "previous college"}`
+        : "Direct manual student registration",
+      changedByName: state.user.fullName,
+      changedAt: created.enrolledAt,
+    };
+    setState((prev) => ({
+      ...prev,
+      students: [created, ...prev.students],
+      studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
+      institutions: prev.institutions.map((i) =>
+        i.id === created.institutionId
+          ? { ...i, studentsCount: i.studentsCount + 1 }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Registered Student",
+          "institution",
+          created.registrationNumber,
+          `${created.fullName} (${created.rollNumber}) registered.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const changeStudentStatus = (
+    studentId: string,
+    nextStatus: StudentStatus,
+    reason: string,
+  ) => {
+    const target = state.students.find((s) => s.id === studentId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    const { updatedStudent, historyEntry } = transitionStudentStatusRecord({
+      student: target,
+      nextStatus,
+      reason,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) =>
+        s.id === studentId ? updatedStudent : s,
+      ),
+      studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Student Status",
+          "institution",
+          target.registrationNumber,
+          `${target.fullName}: ${target.status} -> ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addPreviousAcademicRecord = (
+    input: PreviousAcademicInput,
+  ): PreviousAcademicRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createPreviousAcademicRecord(input);
+    setState((prev) => ({
+      ...prev,
+      previousAcademicRecords: [created, ...prev.previousAcademicRecords],
+    }));
+    return created;
+  };
+
+  const addTransferCredit = (
+    input: TransferCreditInput,
+  ): TransferCreditRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createTransferCreditRecord(input, state.user.fullName);
+    setState((prev) => ({
+      ...prev,
+      transferCredits: [created, ...prev.transferCredits],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Added Transfer Credit",
+          "institution",
+          created.courseCode,
+          `${created.courseTitle} (${created.creditHours} Cr.Hrs, ${created.gradeEarned}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const addStudentDocument = (doc: {
+    institutionId: string;
+    studentId: string;
+    documentType: StudentDocument["documentType"];
+    title: string;
+    fileName: string;
+  }) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "update",
+      targetInstitutionId: doc.institutionId,
+    });
+    const entry: StudentDocument = {
+      id: `sdoc-${Date.now()}`,
+      ...doc,
+      verified: true,
+      uploadedAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      studentDocuments: [entry, ...prev.studentDocuments],
+    }));
+  };
+
+  const addCourse = (input: CreateCourseInput): Course => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createCourseRecord(input, state.courses, state.departments);
+    setState((prev) => ({
+      ...prev,
+      courses: [created, ...prev.courses],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Course",
+          "institution",
+          `${created.courseCode} — ${created.title}`,
+          `${created.creditHours} Cr.Hrs (${created.theoryCredits} Theory + ${created.labCredits} Lab).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const addStudySchemeEntry = (
+    input: CreateStudySchemeInput,
+  ): StudySchemeEntry => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createStudySchemeEntryRecord(
+      input,
+      state.studySchemes,
+      state.programs,
+      state.academicSessions,
+      state.courses,
+    );
+    setState((prev) => ({
+      ...prev,
+      studySchemes: [created, ...prev.studySchemes],
+    }));
+    return created;
+  };
+
+  const addCourseOffering = (
+    input: CreateCourseOfferingInput,
+  ): CourseOffering => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createCourseOfferingRecord(
+      input,
+      state.courseOfferings,
+      state.courses,
+      state.semesters,
+    );
+    setState((prev) => ({
+      ...prev,
+      courseOfferings: [created, ...prev.courseOfferings],
+    }));
+    return created;
+  };
+
+  const allocateTeacherToOffering = (
+    input: CreateAllocationInput,
+  ): CourseAllocation => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createAllocationRecord(
+      input,
+      state.courseAllocations,
+      state.courseOfferings,
+      state.managedUsers,
+    );
+    setState((prev) => ({
+      ...prev,
+      courseAllocations: [created, ...prev.courseAllocations],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Allocated Teacher to Course",
+          "institution",
+          created.courseOfferingId,
+          `Assigned teacher ${created.teacherUserId}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const transitionCourseOfferingStatus = (
+    id: string,
+    nextStatus: CourseOffering["status"],
+  ) => {
+    const target = state.courseOfferings.find((o) => o.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = transitionCourseOfferingStatusRecord(target, nextStatus);
+    setState((prev) => ({
+      ...prev,
+      courseOfferings: prev.courseOfferings.map((o) =>
+        o.id === id ? updated : o,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Course Offering Status",
+          "institution",
+          target.id,
+          `Offering transitioned from ${target.status} to ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addTimetableSlot = (
+    input: CreateTimetableSlotInput,
+  ): TimetableSlot => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createTimetableSlotRecord(
+      input,
+      state.timetableSlots,
+      state.courseOfferings,
+      state.courseAllocations,
+    );
+    setState((prev) => ({
+      ...prev,
+      timetableSlots: [created, ...prev.timetableSlots],
+    }));
+    return created;
+  };
+
+  const updateGradingPolicy = (input: UpdateGradingPolicyInput) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    setState((prev) => {
+      const nextPolicies = prev.gradingPolicies.map((p) =>
+        p.id === input.policyId ? updateGradingPolicyRecord(p, input) : p,
+      );
+      const nextResults = recalculateAllStudentGpaCgpa(
+        prev.results,
+        nextPolicies,
+        prev.transferCredits,
+      );
+      return {
+        ...prev,
+        gradingPolicies: nextPolicies,
+        results: nextResults,
+        auditEvents: [
+          makeAuditEvent(
+            prev.user,
+            "Updated Grading Policy",
+            "settings",
+            input.name,
+            `Repeat rule: ${input.repeatCourseRule}, Transfer in CGPA: ${input.includeTransferInCgpa ? "Yes" : "No"}.`,
+          ),
+          ...prev.auditEvents,
+        ],
+      };
+    });
+  };
+
+  const addExamination = (input: CreateExaminationInput): Examination => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createExaminationRecord(
+      input,
+      state.semesters,
+      state.gradingPolicies,
+      state.user.fullName,
+    );
+    setState((prev) => ({
+      ...prev,
+      examinations: [created, ...prev.examinations],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Scheduled Examination",
+          "institution",
+          created.title,
+          `${created.examType} (${created.startDate} to ${created.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const transitionExaminationStatus = (id: string, nextStatus: ExamStatus) => {
+    const target = state.examinations.find((e) => e.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "approve",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = transitionExaminationStatusRecord(
+      target,
+      nextStatus,
+      state.user.fullName,
+    );
+    setState((prev) => ({
+      ...prev,
+      examinations: prev.examinations.map((e) => (e.id === id ? updated : e)),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Changed Examination Status",
+          "institution",
+          target.title,
+          `Transitioned exam from ${target.status} to ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addAssessment = (input: CreateAssessmentInput): Assessment => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createAssessmentRecord(
+      input,
+      state.assessments,
+      state.examinations,
+      state.courseOfferings,
+    );
+    setState((prev) => ({
+      ...prev,
+      assessments: [created, ...prev.assessments],
+    }));
+    return created;
+  };
+
+  const saveMarkEntry = (input: UpsertMarkEntryInput): MarkEntry => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const entry = upsertMarkEntryRecord(
+      input,
+      state.marks,
+      state.assessments,
+      state.students,
+      state.user.fullName,
+    );
+    setState((prev) => {
+      const exists = prev.marks.some((m) => m.id === entry.id);
+      return {
+        ...prev,
+        marks: exists
+          ? prev.marks.map((m) => (m.id === entry.id ? entry : m))
+          : [entry, ...prev.marks],
+      };
+    });
+    return entry;
+  };
+
+  const transitionMarkVerification = (
+    markId: string,
+    nextStatus: MarksVerificationStatus,
+  ) => {
+    const target = state.marks.find((m) => m.id === markId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: nextStatus === "submitted" ? "update" : "approve",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = transitionMarkVerificationRecord(
+      target,
+      nextStatus,
+      state.user.fullName,
+    );
+    setState((prev) => ({
+      ...prev,
+      marks: prev.marks.map((m) => (m.id === markId ? updated : m)),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          `Marks ${nextStatus}`,
+          "institution",
+          target.id,
+          `Mark entry transitioned from ${target.verificationStatus} to ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const compileResultsForExam = (examinationId: string): CompiledResult[] => {
+    const exam = state.examinations.find((e) => e.id === examinationId);
+    if (!exam) {
+      throw new Error("Examination not found.");
+    }
+    assertTenantPermission({
+      actor: state.user,
+      module: "results_transcripts",
+      action: "create",
+      targetInstitutionId: exam.institutionId,
+    });
+    const policy =
+      state.gradingPolicies.find((p) => p.id === exam.gradingPolicyId) ??
+      state.gradingPolicies.find(
+        (p) => p.institutionId === exam.institutionId && p.isActive,
+      );
+    if (!policy) {
+      throw new Error("No grading policy configured for this college.");
+    }
+
+    const updatedResults = compileExaminationResults({
+      examination: exam,
+      policy,
+      assessments: state.assessments,
+      marks: state.marks,
+      offerings: state.courseOfferings,
+      courses: state.courses,
+      students: state.students,
+      existingResults: state.results,
+      transferCredits: state.transferCredits,
+      policies: state.gradingPolicies,
+    });
+
+    setState((prev) => ({
+      ...prev,
+      results: updatedResults,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Compiled Semester Results",
+          "institution",
+          exam.title,
+          `Compiled GPA & CGPA using policy "${policy.name}".`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updatedResults;
+  };
+
+  const transitionExamResultsStatus = (
+    examinationId: string,
+    nextStatus: ResultStatus,
+  ) => {
+    const exam = state.examinations.find((e) => e.id === examinationId);
+    if (!exam) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "results_transcripts",
+      action: "approve",
+      targetInstitutionId: exam.institutionId,
+    });
+    const nextResults = transitionResultStatusForExam(
+      state.results,
+      examinationId,
+      nextStatus,
+      state.user.fullName,
+    );
+    const nextExamStatus: ExamStatus =
+      nextStatus === "published"
+        ? "published"
+        : nextStatus === "locked"
+          ? "locked"
+          : "verified";
+    setState((prev) => ({
+      ...prev,
+      results: nextResults,
+      examinations: prev.examinations.map((e) =>
+        e.id === examinationId
+          ? transitionExaminationStatusRecord(e, nextExamStatus, prev.user.fullName)
+          : e,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          `Results ${nextStatus}`,
+          "institution",
+          exam.title,
+          `All compiled results for "${exam.title}" marked as ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const applyResultCorrection = (
+    input: ResultCorrectionInput,
+  ): ResultCorrectionEntry => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "results_transcripts",
+      action: "approve",
+      targetInstitutionId: input.institutionId,
+    });
+    const outcome = applyResultCorrectionRecord({
+      input,
+      marks: state.marks,
+      assessments: state.assessments,
+      offerings: state.courseOfferings,
+      courses: state.courses,
+      examinations: state.examinations,
+      policies: state.gradingPolicies,
+      students: state.students,
+      results: state.results,
+      transferCredits: state.transferCredits,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      marks: outcome.updatedMarks,
+      results: outcome.updatedResults,
+      resultCorrections: [outcome.correctionEntry, ...prev.resultCorrections],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Approved Result Correction",
+          "institution",
+          `${outcome.correctionEntry.courseCode} (${outcome.correctionEntry.assessmentTitle})`,
+          `Marks ${outcome.correctionEntry.oldMarks} -> ${outcome.correctionEntry.newMarks}. Reason: ${outcome.correctionEntry.reason}`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return outcome.correctionEntry;
+  };
+
+  const addFeeStructure = (input: CreateFeeStructureInput): FeeStructure => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createFeeStructureRecord(input, state.feeStructures);
+    setState((prev) => ({
+      ...prev,
+      feeStructures: [created, ...prev.feeStructures],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Added Fee Structure",
+          "institution",
+          created.title,
+          `${created.feeHead.toUpperCase()} — PKR ${created.amountPkr.toLocaleString()}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const toggleFeeStructureActive = (id: string) => {
+    const target = state.feeStructures.find((fs) => fs.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      feeStructures: prev.feeStructures.map((fs) =>
+        fs.id === id ? { ...fs, isActive: !fs.isActive } : fs,
+      ),
+    }));
+  };
+
+  const addFeeConcession = (input: CreateFeeConcessionInput): FeeConcession => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "approve",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createFeeConcessionRecord(
+      input,
+      state.students,
+      state.user.fullName,
+    );
+    setState((prev) => ({
+      ...prev,
+      feeConcessions: [created, ...prev.feeConcessions],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Approved Fee Concession",
+          "institution",
+          created.title,
+          `${created.discountType === "percentage" ? `${created.discountValue}%` : `PKR ${created.discountValue.toLocaleString()}`} concession assigned.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const toggleFeeConcessionActive = (id: string) => {
+    const target = state.feeConcessions.find((fc) => fc.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "approve",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      feeConcessions: prev.feeConcessions.map((fc) =>
+        fc.id === id ? { ...fc, isActive: !fc.isActive } : fc,
+      ),
+    }));
+  };
+
+  const generateFeeVoucher = (input: GenerateFeeVoucherInput): FeeVoucher => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const institution = state.institutions.find(
+      (i) => i.id === input.institutionId,
+    );
+    if (!institution) {
+      throw new Error("Institution not found.");
+    }
+    const created = generateFeeVoucherRecord({
+      input,
+      institution,
+      students: state.students,
+      semesters: state.semesters,
+      feeStructures: state.feeStructures,
+      concessions: state.feeConcessions,
+      existingVouchers: state.feeVouchers,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      feeVouchers: [created, ...prev.feeVouchers],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Generated Fee Challan",
+          "institution",
+          created.voucherNo,
+          `Net PKR ${created.netAmountPkr.toLocaleString()} (Concession PKR ${created.concessionAmountPkr.toLocaleString()}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const bulkGenerateSemesterVouchers = (params: {
+    institutionId: string;
+    programId: string;
+    semesterId: string;
+    issueDate: string;
+    dueDate: string;
+  }): FeeVoucher[] => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "create",
+      targetInstitutionId: params.institutionId,
+    });
+    const institution = state.institutions.find(
+      (i) => i.id === params.institutionId,
+    );
+    if (!institution) {
+      throw new Error("Institution not found.");
+    }
+    const eligibleStudents = state.students.filter(
+      (s) =>
+        s.institutionId === params.institutionId &&
+        s.programId === params.programId &&
+        s.status === "active" &&
+        !state.feeVouchers.some(
+          (v) =>
+            v.institutionId === params.institutionId &&
+            v.studentId === s.id &&
+            v.semesterId === params.semesterId &&
+            v.status !== "cancelled",
+        ),
+    );
+    if (eligibleStudents.length === 0) {
+      throw new Error(
+        "All active students in this program already have active challans for the selected semester.",
+      );
+    }
+
+    const generated: FeeVoucher[] = [];
+    let runningVouchers = [...state.feeVouchers];
+
+    for (const student of eligibleStudents) {
+      const voucher = generateFeeVoucherRecord({
+        input: {
+          institutionId: params.institutionId,
+          studentId: student.id,
+          semesterId: params.semesterId,
+          issueDate: params.issueDate,
+          dueDate: params.dueDate,
+          lateFeePkr: 0,
+        },
+        institution,
+        students: state.students,
+        semesters: state.semesters,
+        feeStructures: state.feeStructures,
+        concessions: state.feeConcessions,
+        existingVouchers: runningVouchers,
+        actorName: state.user.fullName,
+      });
+      generated.push(voucher);
+      runningVouchers = [voucher, ...runningVouchers];
+    }
+
+    setState((prev) => ({
+      ...prev,
+      feeVouchers: [...generated, ...prev.feeVouchers],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Bulk Generated Semester Challans",
+          "institution",
+          institution.code,
+          `Generated ${generated.length} challan(s) for program students.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+
+    return generated;
+  };
+
+  const applyVoucherLateFee = (voucherId: string, lateFeePkr: number) => {
+    const target = state.feeVouchers.find((v) => v.id === voucherId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = applyLateFeeToVoucherRecord(target, lateFeePkr);
+    setState((prev) => ({
+      ...prev,
+      feeVouchers: prev.feeVouchers.map((v) =>
+        v.id === voucherId ? updated : v,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Voucher Late Fee",
+          "institution",
+          target.voucherNo,
+          `Applied late fee PKR ${lateFeePkr.toLocaleString()} (Net PKR ${updated.netAmountPkr.toLocaleString()}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const cancelFeeVoucher = (voucherId: string) => {
+    const target = state.feeVouchers.find((v) => v.id === voucherId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = cancelFeeVoucherRecord(target);
+    setState((prev) => ({
+      ...prev,
+      feeVouchers: prev.feeVouchers.map((v) =>
+        v.id === voucherId ? updated : v,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Cancelled Fee Challan",
+          "institution",
+          target.voucherNo,
+          `Cancelled unpaid fee voucher ${target.voucherNo}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const recordFeePayment = (input: RecordFeePaymentInput): FeePayment => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const institution = state.institutions.find(
+      (i) => i.id === input.institutionId,
+    );
+    if (!institution) {
+      throw new Error("Institution not found.");
+    }
+    const { updatedVoucher, payment } = recordFeePaymentRecord({
+      input,
+      institution,
+      vouchers: state.feeVouchers,
+      existingPayments: state.feePayments,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      feeVouchers: prev.feeVouchers.map((v) =>
+        v.id === updatedVoucher.id ? updatedVoucher : v,
+      ),
+      feePayments: [payment, ...prev.feePayments],
+      institutions: prev.institutions.map((inst) =>
+        inst.id === institution.id
+          ? {
+              ...inst,
+              monthlyFeeCollectedPkr:
+                inst.monthlyFeeCollectedPkr + payment.amountPkr,
+            }
+          : inst,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Collected Fee Payment",
+          "institution",
+          payment.receiptNo,
+          `Received PKR ${payment.amountPkr.toLocaleString()} (${payment.paymentMethod}) against ${updatedVoucher.voucherNo}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return payment;
+  };
+
+  const markStudentAttendance = (
+    input: MarkStudentAttendanceInput,
+  ): AttendanceRecord[] => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "attendance",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const nextRecords = markStudentAttendanceBatch({
+      input,
+      existingRecords: state.attendanceRecords,
+      offerings: state.courseOfferings,
+      students: state.students,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      attendanceRecords: nextRecords,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Marked Student Attendance",
+          "institution",
+          input.courseOfferingId,
+          `Recorded ${input.entries.length} student attendance entries for ${input.attendanceDate}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return nextRecords;
+  };
+
+  const setAttendanceSessionLock = (params: {
+    institutionId: string;
+    attendanceDate: string;
+    courseOfferingId: string;
+    locked: boolean;
+  }) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "attendance",
+      action: "update",
+      targetInstitutionId: params.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      attendanceRecords: toggleAttendanceSessionLock({
+        ...params,
+        records: prev.attendanceRecords,
+      }),
+    }));
+  };
+
+  const markEmployeeAttendance = (
+    input: MarkEmployeeAttendanceInput,
+  ): AttendanceRecord[] => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "attendance",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const nextRecords = markEmployeeAttendanceRecord({
+      input,
+      existingRecords: state.attendanceRecords,
+      employees: state.employees,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      attendanceRecords: nextRecords,
+    }));
+    return nextRecords;
+  };
+
+  const addEmployee = (input: CreateEmployeeInput): EmployeeRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const { employee, historyEntry } = createEmployeeRecord({
+      input,
+      existingEmployees: state.employees,
+      departments: state.departments,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      employees: [employee, ...prev.employees],
+      employeeServiceHistory: [historyEntry, ...prev.employeeServiceHistory],
+      institutions: prev.institutions.map((inst) =>
+        inst.id === employee.institutionId
+          ? { ...inst, facultyCount: inst.facultyCount + 1 }
+          : inst,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Registered Employee",
+          "institution",
+          `${employee.employeeCode} — ${employee.fullName}`,
+          `${employee.designation} (${employee.employeeType}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return employee;
+  };
+
+  const changeEmployeeStatus = (
+    employeeId: string,
+    nextStatus: EmployeeStatus,
+    note: string,
+  ) => {
+    const target = state.employees.find((e) => e.id === employeeId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    const { updatedEmployee, historyEntry } = transitionEmployeeStatusRecord({
+      employee: target,
+      nextStatus,
+      note,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      employees: prev.employees.map((e) =>
+        e.id === employeeId ? updatedEmployee : e,
+      ),
+      employeeServiceHistory: [historyEntry, ...prev.employeeServiceHistory],
+    }));
+  };
+
+  const submitLeaveRequest = (input: SubmitLeaveRequestInput): LeaveRequest => {
+    const canSubmit =
+      hasModulePermission(state.user, "hr_payroll", "create") ||
+      hasModulePermission(state.user, "hr_payroll", "read");
+    if (!canSubmit) {
+      throw new AuthorizationError(
+        "Your role cannot submit HR leave requests.",
+        403,
+      );
+    }
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: hasModulePermission(state.user, "hr_payroll", "create")
+        ? "create"
+        : "read",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = submitLeaveRequestRecord(input, state.employees);
+    setState((prev) => ({
+      ...prev,
+      leaveRequests: [created, ...prev.leaveRequests],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Submitted Leave Request",
+          "institution",
+          created.leaveType,
+          `${created.daysCount} day(s) (${created.startDate} to ${created.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const reviewLeaveRequest = (
+    leaveId: string,
+    decision: "approved" | "rejected",
+  ) => {
+    const target = state.leaveRequests.find((l) => l.id === leaveId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "approve",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = reviewLeaveRequestRecord({
+      leave: target,
+      decision,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      leaveRequests: prev.leaveRequests.map((l) =>
+        l.id === leaveId ? updated : l,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          `Leave ${decision}`,
+          "institution",
+          target.id,
+          `Leave request ${decision} by ${prev.user.fullName}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addSalaryRecord = (input: CreateSalaryRecordInput): SalaryRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createSalaryRecord({
+      input,
+      existingSalaries: state.salaryRecords,
+      employees: state.employees,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      salaryRecords: [created, ...prev.salaryRecords],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Generated Salary Record",
+          "institution",
+          created.salaryMonth.slice(0, 7),
+          `Net PKR ${created.netSalaryPkr.toLocaleString()} prepared.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const transitionSalaryStatus = (
+    salaryId: string,
+    nextStatus: SalaryStatus,
+  ) => {
+    const target = state.salaryRecords.find((s) => s.id === salaryId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "approve",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = transitionSalaryStatusRecord(
+      target,
+      nextStatus,
+      state.user.fullName,
+    );
+    setState((prev) => ({
+      ...prev,
+      salaryRecords: prev.salaryRecords.map((s) =>
+        s.id === salaryId ? updated : s,
+      ),
+    }));
+  };
+
+  const addLibraryBook = (input: CreateLibraryBookInput): LibraryBook => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "library",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createLibraryBookRecord(input, state.libraryBooks);
+    setState((prev) => ({
+      ...prev,
+      libraryBooks: [created, ...prev.libraryBooks],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Cataloged Library Book",
+          "institution",
+          created.accessionNo,
+          `${created.title} (${created.totalCopies} copies) added.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const issueLibraryBook = (input: IssueLibraryBookInput): BookIssueRecord => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "library",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const { issue, updatedBook } = issueLibraryBookRecord({
+      input,
+      books: state.libraryBooks,
+      students: state.students,
+      employees: state.employees,
+      actorName: state.user.fullName,
+    });
+    setState((prev) => ({
+      ...prev,
+      libraryBooks: prev.libraryBooks.map((b) =>
+        b.id === updatedBook.id ? updatedBook : b,
+      ),
+      bookIssues: [issue, ...prev.bookIssues],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Issued Library Book",
+          "institution",
+          updatedBook.accessionNo,
+          `${updatedBook.title} issued until ${issue.dueAt}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return issue;
+  };
+
+  const returnLibraryBook = (params: {
+    issueId: string;
+    returnedAt: string;
+    fineWaived?: boolean;
+  }) => {
+    const targetIssue = state.bookIssues.find((i) => i.id === params.issueId);
+    if (!targetIssue) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "library",
+      action: "update",
+      targetInstitutionId: targetIssue.institutionId,
+    });
+    const targetBook = state.libraryBooks.find(
+      (b) => b.id === targetIssue.bookId,
+    );
+    if (!targetBook) return;
+    const { updatedIssue, updatedBook } = returnLibraryBookRecord({
+      issue: targetIssue,
+      book: targetBook,
+      returnedAt: params.returnedAt,
+      fineWaived: params.fineWaived,
+    });
+    setState((prev) => ({
+      ...prev,
+      libraryBooks: prev.libraryBooks.map((b) =>
+        b.id === updatedBook.id ? updatedBook : b,
+      ),
+      bookIssues: prev.bookIssues.map((i) =>
+        i.id === updatedIssue.id ? updatedIssue : i,
+      ),
+      notifications:
+        updatedIssue.fineAmountPkr > 0
+          ? [
+              {
+                id: `notif-lib-${Date.now()}`,
+                institutionId: updatedIssue.institutionId,
+                title: "Overdue Library Fine Recorded",
+                message: `${updatedBook.accessionNo} (${updatedBook.title}) returned with PKR ${updatedIssue.fineAmountPkr} overdue fine.`,
+                category: "library",
+                read: false,
+                createdAt: new Date().toISOString(),
+              },
+              ...prev.notifications,
+            ]
+          : prev.notifications,
+    }));
+  };
+
+  const markLibraryFinePaid = (issueId: string) => {
+    const targetIssue = state.bookIssues.find((i) => i.id === issueId);
+    if (!targetIssue) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "library",
+      action: "update",
+      targetInstitutionId: targetIssue.institutionId,
+    });
+    const updated = markLibraryFinePaidRecord(targetIssue);
+    setState((prev) => ({
+      ...prev,
+      bookIssues: prev.bookIssues.map((i) => (i.id === issueId ? updated : i)),
+    }));
+  };
+
+  const resetDemoState = () => {
+    setState(DEFAULT_STATE);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  };
+
+  return (
+    <ErpContext.Provider
+      value={{
+        ...state,
+        hydrated,
+        login,
+        switchDemoUser,
+        logout,
+        updateProfile,
+        registerInstitution,
+        changeInstitutionStatus,
+        saveInstitutionSettings,
+        updateInstitutionLogo,
+        addDepartment,
+        toggleDepartmentActive,
+        addProgram,
+        addAcademicSession,
+        setCurrentAcademicSession,
+        addSemester,
+        transitionSemesterStatus,
+        addSection,
+        submitAdmissionApplication,
+        reviewAdmissionApplication,
+        registerStudent,
+        changeStudentStatus,
+        addPreviousAcademicRecord,
+        addTransferCredit,
+        addStudentDocument,
+        addCourse,
+        addStudySchemeEntry,
+        addCourseOffering,
+        transitionCourseOfferingStatus,
+        allocateTeacherToOffering,
+        addTimetableSlot,
+        updateGradingPolicy,
+        addExamination,
+        transitionExaminationStatus,
+        addAssessment,
+        saveMarkEntry,
+        transitionMarkVerification,
+        compileResultsForExam,
+        transitionExamResultsStatus,
+        applyResultCorrection,
+        addFeeStructure,
+        toggleFeeStructureActive,
+        addFeeConcession,
+        toggleFeeConcessionActive,
+        generateFeeVoucher,
+        bulkGenerateSemesterVouchers,
+        applyVoucherLateFee,
+        cancelFeeVoucher,
+        recordFeePayment,
+        markStudentAttendance,
+        setAttendanceSessionLock,
+        markEmployeeAttendance,
+        addEmployee,
+        changeEmployeeStatus,
+        submitLeaveRequest,
+        reviewLeaveRequest,
+        addSalaryRecord,
+        transitionSalaryStatus,
+        addLibraryBook,
+        issueLibraryBook,
+        returnLibraryBook,
+        markLibraryFinePaid,
+        publishNotification,
+        registerUser,
+        toggleUserActive,
+        updateUserRoles,
+        recordAccessDenied,
+        savePlatformSettings,
+        markNotificationRead,
+        markAllNotificationsRead,
+        resetDemoState,
+      }}
+    >
+      {children}
+    </ErpContext.Provider>
+  );
+}
+
+export function useErp(): ErpContextValue {
+  const ctx = useContext(ErpContext);
+  if (!ctx) {
+    throw new Error("useErp must be used inside <ErpProvider>");
+  }
+  return ctx;
+}
