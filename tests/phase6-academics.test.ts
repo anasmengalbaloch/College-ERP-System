@@ -19,6 +19,7 @@ import {
   createCourseRecord,
   createStudySchemeEntryRecord,
   createTimetableSlotRecord,
+  transitionCourseOfferingStatusRecord,
 } from "@/features/academics/service";
 import { MOCK_MANAGED_USERS } from "@/features/users/mock-data";
 import { canAccessRoute } from "@/lib/permissions/rbac";
@@ -134,6 +135,51 @@ describe("Phase 6 — Academic Management, Study Schemes, Allocations & Timetabl
       MOCK_COURSE_OFFERINGS,
     );
     assert.equal(slot.roomLabel, "CS Lab 1");
+  });
+
+  it("detects teacher schedule clashes across different rooms and locks completed offerings", () => {
+    const extraOffering = {
+      id: "off-qgc-cs102-test",
+      institutionId: "inst-qgc-01",
+      courseId: "crs-qgc-cs102",
+      semesterId: "sem-qgc-1",
+      sectionId: "sec-qgc-cs-a",
+      maxMarks: 100,
+      status: "open" as const,
+    };
+    const allocationsWithSameTeacher = [
+      ...MOCK_COURSE_ALLOCATIONS,
+      {
+        id: "alloc-test-teacher",
+        institutionId: "inst-qgc-01",
+        courseOfferingId: extraOffering.id,
+        teacherUserId: "usr-qgc-hod-teacher",
+        isPrimary: true,
+      },
+    ];
+
+    // Monday 09:00-10:30 in a DIFFERENT room still clashes because usr-qgc-hod-teacher teaches off-qgc-cs101-a at that time
+    assert.throws(() =>
+      createTimetableSlotRecord(
+        {
+          institutionId: "inst-qgc-01",
+          courseOfferingId: extraOffering.id,
+          dayOfWeek: 1,
+          startTime: "09:30",
+          endTime: "10:30",
+          roomLabel: "Room 305",
+        },
+        MOCK_TIMETABLE_SLOTS,
+        [...MOCK_COURSE_OFFERINGS, extraOffering],
+        allocationsWithSameTeacher,
+      ),
+    );
+
+    const locked = transitionCourseOfferingStatusRecord(extraOffering, "locked");
+    assert.equal(locked.status, "locked");
+    assert.throws(() =>
+      transitionCourseOfferingStatusRecord(locked, "open"),
+    );
   });
 
   it("enforces /academics RBAC route access", () => {

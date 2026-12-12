@@ -19,6 +19,7 @@ Complete architecture and planning docs are maintained in [`docs/`](./docs/):
 - [`docs/folder-structure.md`](./docs/folder-structure.md) — Modular feature-based project layout
 - [`docs/development-roadmap.md`](./docs/development-roadmap.md) — 12-phase delivery roadmap
 - [`docs/testing-plan.md`](./docs/testing-plan.md) — Verification, test layers, and phase checklists
+- [`docs/deployment-onboarding-playbook.md`](./docs/deployment-onboarding-playbook.md) — Production Vercel deployment, Supabase migration, backup, and college onboarding playbook
 
 ## Local Development
 

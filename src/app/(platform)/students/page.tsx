@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Plus,
   Search,
+  Trash2,
   UserPlus,
   Users,
   XCircle,
@@ -47,11 +48,14 @@ export default function StudentsPage() {
     registerStudent,
     submitAdmissionApplication,
     reviewAdmissionApplication,
+    deleteStudent,
+    deleteAdmissionApplication,
   } = useErp();
 
   const isSuperAdmin = getEffectiveRoles(user).includes("platform_super_admin");
   const canCreate = hasModulePermission(user, "admissions_students", "create");
   const canApprove = hasModulePermission(user, "admissions_students", "approve");
+  const canDelete = hasModulePermission(user, "admissions_students", "delete");
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
     user.institutionId ?? institutions[0]?.id ?? "inst-qgc-01",
@@ -450,12 +454,32 @@ export default function StudentsPage() {
                           </span>
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          <Link
-                            href={`/students/${student.id}`}
-                            className="rounded-lg bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-100"
-                          >
-                            View Profile
-                          </Link>
+                          <div className="flex items-center justify-end gap-2">
+                            <Link
+                              href={`/students/${student.id}`}
+                              className="rounded-lg bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-100"
+                            >
+                              View Profile
+                            </Link>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Delete student "${student.fullName}"?`,
+                                    )
+                                  ) {
+                                    deleteStudent(student.id);
+                                  }
+                                }}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Student"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -521,37 +545,50 @@ export default function StudentsPage() {
                           {app.status.replace("_", " ")}
                         </span>
                       </td>
-                      {canApprove && (
+                      {(canApprove || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          {app.status === "submitted" ||
-                          app.status === "under_review" ? (
-                            <div className="flex justify-end gap-2">
+                          <div className="flex items-center justify-end gap-2">
+                            {canApprove &&
+                            (app.status === "submitted" ||
+                              app.status === "under_review") ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleReviewApplication(app.id, "approved")
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Approve & Enroll
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleReviewApplication(app.id, "rejected")
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  Reject
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-xs text-slate-400">
+                                Processed
+                              </span>
+                            )}
+                            {canDelete && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  handleReviewApplication(app.id, "approved")
-                                }
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                                onClick={() => deleteAdmissionApplication(app.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Application"
                               >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Approve & Enroll
+                                <Trash2 className="h-3.5 w-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleReviewApplication(app.id, "rejected")
-                                }
-                                className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                                Reject
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-400">
-                              Processed
-                            </span>
-                          )}
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>

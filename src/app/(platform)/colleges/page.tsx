@@ -9,6 +9,7 @@ import {
   PauseCircle,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
 import {
   InstitutionStatusBadge,
@@ -21,7 +22,12 @@ import { formatCurrencyPkr, formatNumber } from "@/lib/utils/cn";
 import type { DegreeLevel, InstitutionStatus } from "@/types/erp";
 
 export default function CollegesPage() {
-  const { institutions, changeInstitutionStatus } = useErp();
+  const {
+    institutions,
+    changeInstitutionStatus,
+    deleteInstitution,
+    clearAllDemoData,
+  } = useErp();
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<InstitutionStatus | "all">("all");
@@ -49,14 +55,34 @@ export default function CollegesPage() {
             Register, approve, suspend, and configure independent tenant colleges.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setRegisterOpen(true)}
-          className="inline-flex items-center gap-2 self-start rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-teal-700"
-        >
-          <Plus className="h-4 w-4" />
-          Register New College
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          {institutions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Delete ALL demo colleges and all sample data to start fresh?",
+                  )
+                ) {
+                  clearAllDemoData();
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+            >
+              <Trash2 className="h-4 w-4" />
+              Clear All Demo Data
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setRegisterOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-teal-700"
+          >
+            <Plus className="h-4 w-4" />
+            Register New College
+          </button>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -218,6 +244,22 @@ export default function CollegesPage() {
                           Profile
                           <ExternalLink className="h-3 w-3" />
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Delete "${inst.name}" and all its records?`,
+                              )
+                            ) {
+                              deleteInstitution(inst.id);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                          title="Delete College"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>

@@ -3,17 +3,24 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   BookOpen,
+  Briefcase,
   Building2,
+  CalendarCheck,
+  ClipboardCheck,
   Database,
   GraduationCap,
   LayoutDashboard,
+  LibraryBig,
   RotateCcw,
   Settings,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserCircle,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -31,6 +38,12 @@ const ICON_MAP: Record<NavItem["icon"], React.ComponentType<{ className?: string
   colleges: Building2,
   college_setup: GraduationCap,
   academics: BookOpen,
+  exams: ClipboardCheck,
+  finance: Wallet,
+  attendance: CalendarCheck,
+  hr: Briefcase,
+  library: LibraryBig,
+  reports: BarChart3,
   students: UserCheck,
   users: Users,
   database: Database,
@@ -45,7 +58,7 @@ interface SidebarProps {
 
 export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
-  const { user, institutions, resetDemoState } = useErp();
+  const { user, institutions, resetDemoState, clearAllDemoData } = useErp();
   const pendingCount = institutions.filter((i) => i.status === "pending").length;
   const activeRoles = getEffectiveRoles(user);
 
@@ -86,7 +99,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
         <div className="rounded-xl border border-teal-500/20 bg-teal-500/10 px-3.5 py-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-teal-300">
             <ShieldCheck className="h-4 w-4 shrink-0" />
-            <span>Phase 3: Auth & RBAC Active</span>
+            <span>Multi-College RBAC Active</span>
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
             Role:{" "}
@@ -152,7 +165,25 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
         })}
       </nav>
 
-      <div className="border-t border-slate-800/80 p-4">
+      <div className="space-y-2 border-t border-slate-800/80 p-4">
+        {activeRoles.includes("platform_super_admin") && (
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Clear ALL demo colleges, students, academics, finance, HR, and library records to start fresh?",
+                )
+              ) {
+                clearAllDemoData();
+              }
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-900/60 bg-rose-950/50 px-3 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-900/60 hover:text-white"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Clear All Demo Data
+          </button>
+        )}
         <button
           type="button"
           onClick={resetDemoState}

@@ -33,7 +33,14 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   } = useErp();
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const isSuperAdmin = (user.roles ?? [user.role]).includes("platform_super_admin");
+  const visibleNotifications = notifications.filter(
+    (n) =>
+      isSuperAdmin ||
+      !n.institutionId ||
+      n.institutionId === user.institutionId,
+  );
+  const unreadCount = visibleNotifications.filter((n) => !n.read).length;
 
   const handleLogout = () => {
     logout();
@@ -126,12 +133,12 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
                 )}
               </div>
               <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
-                {notifications.length === 0 ? (
+                {visibleNotifications.length === 0 ? (
                   <p className="px-4 py-6 text-center text-xs text-slate-500">
                     No notifications yet.
                   </p>
                 ) : (
-                  notifications.map((n) => (
+                  visibleNotifications.slice(0, 8).map((n) => (
                     <button
                       key={n.id}
                       type="button"
@@ -157,6 +164,17 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
                   ))
                 )}
               </div>
+              {user.role !== "student" && (
+                <div className="border-t border-slate-100 px-4 py-2.5 text-right">
+                  <Link
+                    href="/reports"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-xs font-semibold text-teal-700 hover:text-teal-800"
+                  >
+                    Open Reports & Alerts Center →
+                  </Link>
+                </div>
+              )}
             </div>
           )}
         </div>

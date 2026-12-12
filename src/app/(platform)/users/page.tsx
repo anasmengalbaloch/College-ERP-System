@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserX,
   Users,
@@ -51,6 +52,7 @@ export default function UsersPage() {
     managedUsers,
     loginHistory,
     toggleUserActive,
+    deleteManagedUser,
     switchDemoUser,
   } = useErp();
 
@@ -265,18 +267,36 @@ export default function UsersPage() {
                             </button>
                           )}
                           {canManageUsers && account.id !== user.id && (
-                            <button
-                              type="button"
-                              onClick={() => toggleUserActive(account.id)}
-                              className={cn(
-                                "rounded-lg px-2.5 py-1.5 text-xs font-semibold",
-                                account.isActive
-                                  ? "bg-rose-50 text-rose-700 hover:bg-rose-100"
-                                  : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
-                              )}
-                            >
-                              {account.isActive ? "Deactivate" : "Activate"}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => toggleUserActive(account.id)}
+                                className={cn(
+                                  "rounded-lg px-2.5 py-1.5 text-xs font-semibold",
+                                  account.isActive
+                                    ? "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+                                )}
+                              >
+                                {account.isActive ? "Deactivate" : "Activate"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Delete user "${account.fullName}"?`,
+                                    )
+                                  ) {
+                                    deleteManagedUser(account.id);
+                                  }
+                                }}
+                                className="inline-flex items-center rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete User"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>

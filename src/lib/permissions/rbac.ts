@@ -13,6 +13,7 @@ export type ErpModuleKey =
   | "attendance"
   | "hr_payroll"
   | "library"
+  | "reports"
   | "audit_logs"
   | "system_settings";
 
@@ -44,6 +45,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
     attendance: { actions: ["read"], scope: "all" },
     hr_payroll: { actions: ["read"], scope: "all" },
     library: { actions: ["read"], scope: "all" },
+    reports: { actions: ["read"], scope: "all" },
     audit_logs: { actions: ["read"], scope: "all" },
     system_settings: { actions: ["read", "update"], scope: "all" },
   },
@@ -58,6 +60,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
     attendance: { actions: ["read"], scope: "institution" },
     hr_payroll: { actions: ["create", "read", "update", "delete"], scope: "institution" },
     library: { actions: ["read"], scope: "institution" },
+    reports: { actions: ["read"], scope: "institution" },
     audit_logs: { actions: ["read"], scope: "institution" },
   },
   principal: {
@@ -72,12 +75,14 @@ export const ROLE_PERMISSION_MATRIX: Record<
     attendance: { actions: ["read"], scope: "institution" },
     hr_payroll: { actions: ["read", "approve"], scope: "institution" },
     library: { actions: ["read"], scope: "institution" },
+    reports: { actions: ["read"], scope: "institution" },
     audit_logs: { actions: ["read"], scope: "institution" },
   },
   admission_officer: {
     academics: { actions: ["read"], scope: "institution" },
     admissions_students: { actions: ["create", "read", "update", "approve"], scope: "institution" },
     finance: { actions: ["read"], scope: "institution" },
+    reports: { actions: ["read"], scope: "institution" },
   },
   exam_controller: {
     academics: { actions: ["read"], scope: "institution" },
@@ -85,12 +90,14 @@ export const ROLE_PERMISSION_MATRIX: Record<
     examinations: { actions: ["create", "read", "update", "delete", "approve"], scope: "institution" },
     results_transcripts: { actions: ["create", "read", "update", "approve"], scope: "institution" },
     attendance: { actions: ["read"], scope: "institution" },
+    reports: { actions: ["read"], scope: "institution" },
   },
   accountant: {
     academics: { actions: ["read"], scope: "institution" },
     admissions_students: { actions: ["read"], scope: "institution" },
     finance: { actions: ["create", "read", "update", "delete", "approve"], scope: "institution" },
     hr_payroll: { actions: ["read"], scope: "institution" },
+    reports: { actions: ["read"], scope: "institution" },
   },
   hod: {
     academics: { actions: ["create", "read", "update"], scope: "department" },
@@ -99,6 +106,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
     results_transcripts: { actions: ["read"], scope: "department" },
     attendance: { actions: ["read"], scope: "department" },
     hr_payroll: { actions: ["read", "approve"], scope: "department" },
+    reports: { actions: ["read"], scope: "department" },
   },
   teacher: {
     academics: { actions: ["read"], scope: "assigned" },
@@ -108,6 +116,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
     attendance: { actions: ["create", "read", "update"], scope: "assigned" },
     hr_payroll: { actions: ["read"], scope: "own" },
     library: { actions: ["read"], scope: "own" },
+    reports: { actions: ["read"], scope: "assigned" },
   },
   student: {
     academics: { actions: ["read"], scope: "own" },
@@ -122,6 +131,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
     admissions_students: { actions: ["read"], scope: "institution" },
     hr_payroll: { actions: ["read"], scope: "own" },
     library: { actions: ["create", "read", "update", "delete"], scope: "institution" },
+    reports: { actions: ["read"], scope: "institution" },
   },
 };
 
@@ -134,6 +144,12 @@ export const ROUTE_REQUIRED_PERMISSIONS: Array<{
   { prefix: "/colleges", module: "platform_colleges", action: "read", label: "Colleges Management" },
   { prefix: "/college-setup", module: "academics", action: "read", label: "College Structure Setup" },
   { prefix: "/academics", module: "academics", action: "read", label: "Academic Management & Timetable" },
+  { prefix: "/exams", module: "results_transcripts", action: "read", label: "Examinations & Results" },
+  { prefix: "/finance", module: "finance", action: "read", label: "Finance & Fee Challans" },
+  { prefix: "/attendance", module: "attendance", action: "read", label: "Attendance Management" },
+  { prefix: "/hr", module: "hr_payroll", action: "read", label: "HR, Leave & Payroll" },
+  { prefix: "/library", module: "library", action: "read", label: "Library Management" },
+  { prefix: "/reports", module: "reports", action: "read", label: "Institutional Reports & Alerts" },
   { prefix: "/students", module: "admissions_students", action: "read", label: "Students & Admissions" },
   { prefix: "/database", module: "database_inspector", action: "read", label: "Database & RLS Inspector" },
   { prefix: "/users", module: "users_roles", action: "read", label: "Users & Role Management" },

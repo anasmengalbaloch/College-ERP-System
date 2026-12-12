@@ -1,0 +1,1987 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Award,
+  BookCheck,
+  CheckCircle2,
+  ClipboardCheck,
+  FileSpreadsheet,
+  FileText,
+  History,
+  Lock,
+  Plus,
+  Printer,
+  Scale,
+  ShieldAlert,
+} from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
+import {
+  createAssessmentSchema,
+  createExaminationSchema,
+  resultCorrectionSchema,
+  updateGradingPolicySchema,
+  upsertMarkEntrySchema,
+} from "@/features/exams/schemas";
+import {
+  buildSemesterGazette,
+  buildStudentTranscript,
+} from "@/features/exams/service";
+import type {
+  AssessmentComponentType,
+  ExamStatus,
+  ExamType,
+  MarkEntry,
+  RepeatCourseRule,
+} from "@/features/exams/types";
+import { useErp } from "@/features/platform/erp-context";
+import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
+import { cn, formatShortDate } from "@/lib/utils/cn";
+
+type ExamPageTab = "exams" | "marks" | "results" | "policies";
+type OutputDocView = "gazette" | "dmc" | "transcript" | "corrections";
+
+export default function ExamsPage() {
+  const {
+    user,
+    institutions,
+    semesters,
+    programs,
+    courses,
+    courseOfferings,
+    students,
+    transferCredits,
+    gradingPolicies,
+    examinations,
+    assessments,
+    marks,
+    results,
+    resultCorrections,
+    addExamination,
+    transitionExaminationStatus,
+    addAssessment,
+    saveMarkEntry,
+    transitionMarkVerification,
+    compileResultsForExam,
+    transitionExamResultsStatus,
+    applyResultCorrection,
+    updateGradingPolicy,
+  } = useErp();
+
+  const roles = getEffectiveRoles(user);
+  const isSuperAdmin = roles.includes("platform_super_admin");
+  const isStudentOnly =
+    roles.includes("student") &&
+    !roles.some((r) =>
+      [
+        "platform_super_admin",
+        "college_admin",
+        "principal",
+        "exam_controller",
+        "hod",
+        "teacher",
+      ].includes(r),
+    );
+
+  const canCreateExam = hasModulePermission(user, "examinations", "create");
+  const canEditMarks = hasModulePermission(user, "examinations", "update");
+  const canApproveExam = hasModulePermission(user, "examinations", "approve");
+  const canCompileResults = hasModulePermission(
+    user,
+    "results_transcripts",
+    "create",
+  );
+  const canApproveResults = hasModulePermission(
+    user,
+    "results_transcripts",
+    "approve",
+  );
+
+  const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
+    user.institutionId ?? institutions[0]?.id ?? "inst-qgc-01",
+  );
+  const activeInstitutionId = isSuperAdmin
+    ? selectedInstitutionId
+    : (user.institutionId ?? selectedInstitutionId);
+
+  const activeInstitution = institutions.find(
+    (i) => i.id === activeInstitutionId,
+  );
+
+  const [tab, setTab] = useState<ExamPageTab>(
+    isStudentOnly ? "results" : "exams",
+  );
+  const [docView, setDocView] = useState<OutputDocView>("gazette");
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  // Scoped records
+  const scopedSemesters = semesters.filter(
+    (s) => s.institutionId === activeInstitutionId,
+  );
+  const scopedPrograms = programs.filter(
+    (p) => p.institutionId === activeInstitutionId,
+  );
+  const scopedCourses = courses.filter(
+    (c) => c.institutionId === activeInstitutionId,
+  );
+  const scopedOfferings = courseOfferings.filter(
+    (o) => o.institutionId === activeInstitutionId,
+  );
+  const scopedStudents = students.filter(
+    (s) => s.institutionId === activeInstitutionId,
+  );
+  const scopedPolicies = gradingPolicies.filter(
+    (p) => p.institutionId === activeInstitutionId,
+  );
+  const scopedExams = examinations.filter(
+    (e) => e.institutionId === activeInstitutionId,
+  );
+  const scopedAssessments = assessments.filter(
+    (a) => a.institutionId === activeInstitutionId,
+  );
+  const scopedMarks = marks.filter(
+    (m) => m.institutionId === activeInstitutionId,
+  );
+  const scopedResults = results.filter(
+    (r) =>
+      r.institutionId === activeInstitutionId &&
+      (!isStudentOnly || r.status === "published" || r.status === "locked"),
+  );
+  const scopedCorrections = resultCorrections.filter(
+    (c) => c.institutionId === activeInstitutionId,
+  );
+
+  // Exam & Assessment form states
+  const [exSemesterId, setExSemesterId] = useState("");
+  const [exPolicyId, setExPolicyId] = useState("");
+  const [exTitle, setExTitle] = useState("");
+  const [exType, setExType] = useState<ExamType>("consolidated");
+  const [exStart, setExStart] = useState("2026-12-20");
+  const [exEnd, setExEnd] = useState("2027-01-15");
+
+  const [asmExamId, setAsmExamId] = useState("");
+  const [asmOfferingId, setAsmOfferingId] = useState("");
+  const [asmType, setAsmType] = useState<AssessmentComponentType>("midterm");
+  const [asmTitle, setAsmTitle] = useState("");
+  const [asmMaxMarks, setAsmMaxMarks] = useState("25");
+  const [asmWeightage, setAsmWeightage] = useState("25");
+  const [asmPassing, setAsmPassing] = useState("10");
+  const [asmDate, setAsmDate] = useState("2026-12-22");
+
+  // Marks entry filters & draft input map
+  const [selectedExamId, setSelectedExamId] = useState("");
+  const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
+  const [draftScores, setDraftScores] = useState<Record<string, string>>({});
+  const [draftAbsents, setDraftAbsents] = useState<Record<string, boolean>>({});
+
+  // Results & Print selectors
+  const [resultExamId, setResultExamId] = useState("");
+  const [dmcStudentId, setDmcStudentId] = useState("");
+  const [dmcSemesterId, setDmcSemesterId] = useState("");
+  const [transcriptStudentId, setTranscriptStudentId] = useState("");
+
+  // Correction modal state
+  const [correctingMark, setCorrectingMark] = useState<MarkEntry | null>(null);
+  const [correctionMarks, setCorrectionMarks] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("");
+
+  // Policy edit state
+  const activePolicy = scopedPolicies[0];
+  const [polName, setPolName] = useState(activePolicy?.name ?? "");
+  const [polPassing, setPolPassing] = useState(
+    String(activePolicy?.passingPercentage ?? 50),
+  );
+  const [polRepeatRule, setPolRepeatRule] = useState<RepeatCourseRule>(
+    activePolicy?.repeatCourseRule ?? "latest_attempt",
+  );
+  const [polIncludeTransfer, setPolIncludeTransfer] = useState(
+    activePolicy?.includeTransferInCgpa ?? false,
+  );
+  const [polSepPass, setPolSepPass] = useState(
+    activePolicy?.requireSeparateMidFinalPass ?? false,
+  );
+
+  const effectiveExamId = selectedExamId || scopedExams[0]?.id || "";
+  const examAssessments = scopedAssessments.filter(
+    (a) => a.examinationId === effectiveExamId,
+  );
+  const effectiveAssessmentId =
+    examAssessments.some((a) => a.id === selectedAssessmentId)
+      ? selectedAssessmentId
+      : (examAssessments[0]?.id ?? "");
+  const currentAssessment = scopedAssessments.find(
+    (a) => a.id === effectiveAssessmentId,
+  );
+
+  const effectiveResultExamId = resultExamId || scopedExams[0]?.id || "";
+  const currentResultExam = scopedExams.find(
+    (e) => e.id === effectiveResultExamId,
+  );
+
+  const effectiveDmcStudentId = dmcStudentId || scopedStudents[0]?.id || "";
+  const effectiveDmcSemesterId =
+    dmcSemesterId ||
+    currentResultExam?.semesterId ||
+    scopedSemesters[0]?.id ||
+    "";
+  const effectiveTranscriptStudentId =
+    transcriptStudentId || scopedStudents[0]?.id || "";
+
+  // Handlers
+  const handleCreateExamination = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = createExaminationSchema.safeParse({
+      institutionId: activeInstitutionId,
+      semesterId: exSemesterId || scopedSemesters[0]?.id || "",
+      gradingPolicyId: exPolicyId || scopedPolicies[0]?.id || "",
+      title: exTitle,
+      examType: exType,
+      startDate: exStart,
+      endDate: exEnd,
+    });
+    if (!parsed.success) {
+      setFeedback({
+        type: "error",
+        text: parsed.error.issues[0]?.message ?? "Check examination fields.",
+      });
+      return;
+    }
+    try {
+      const created = addExamination(parsed.data);
+      setExTitle("");
+      setFeedback({
+        type: "success",
+        text: `Examination "${created.title}" scheduled.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Failed to create examination.",
+      });
+    }
+  };
+
+  const handleCreateAssessment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = createAssessmentSchema.safeParse({
+      institutionId: activeInstitutionId,
+      examinationId: asmExamId || scopedExams[0]?.id || "",
+      courseOfferingId: asmOfferingId || scopedOfferings[0]?.id || "",
+      componentType: asmType,
+      title: asmTitle,
+      maxMarks: asmMaxMarks,
+      weightagePct: asmWeightage,
+      passingMarks: asmPassing,
+      examDate: asmDate,
+    });
+    if (!parsed.success) {
+      setFeedback({
+        type: "error",
+        text: parsed.error.issues[0]?.message ?? "Check assessment fields.",
+      });
+      return;
+    }
+    try {
+      const created = addAssessment(parsed.data);
+      setAsmTitle("");
+      setFeedback({
+        type: "success",
+        text: `Assessment "${created.title}" (${created.weightagePct}% weightage) added.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to add assessment.",
+      });
+    }
+  };
+
+  const handleSaveMark = (studentId: string) => {
+    if (!currentAssessment) return;
+    const existingMark = scopedMarks.find(
+      (m) =>
+        m.assessmentId === currentAssessment.id && m.studentId === studentId,
+    );
+    const rawScore =
+      draftScores[studentId] ?? String(existingMark?.obtainedMarks ?? 0);
+    const isAbsent =
+      draftAbsents[studentId] ?? existingMark?.isAbsent ?? false;
+
+    const parsed = upsertMarkEntrySchema.safeParse({
+      institutionId: activeInstitutionId,
+      assessmentId: currentAssessment.id,
+      courseOfferingId: currentAssessment.courseOfferingId,
+      studentId,
+      obtainedMarks: rawScore,
+      isAbsent,
+      isExempted: false,
+    });
+    if (!parsed.success) {
+      setFeedback({
+        type: "error",
+        text: parsed.error.issues[0]?.message ?? "Invalid marks value.",
+      });
+      return;
+    }
+    try {
+      saveMarkEntry(parsed.data);
+      setFeedback({
+        type: "success",
+        text: `Marks saved for ${currentAssessment.title}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to save marks.",
+      });
+    }
+  };
+
+  const handleCompileResults = () => {
+    if (!effectiveResultExamId) return;
+    try {
+      compileResultsForExam(effectiveResultExamId);
+      setFeedback({
+        type: "success",
+        text: "Results, Semester GPA, and Cumulative CGPA compiled using institutional grading policy.",
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Compilation failed.",
+      });
+    }
+  };
+
+  const handleApplyCorrection = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!correctingMark) return;
+    const parsed = resultCorrectionSchema.safeParse({
+      institutionId: activeInstitutionId,
+      markId: correctingMark.id,
+      newMarks: correctionMarks,
+      reason: correctionReason,
+    });
+    if (!parsed.success) {
+      setFeedback({
+        type: "error",
+        text: parsed.error.issues[0]?.message ?? "Check correction inputs.",
+      });
+      return;
+    }
+    try {
+      const entry = applyResultCorrection(parsed.data);
+      setCorrectingMark(null);
+      setCorrectionMarks("");
+      setCorrectionReason("");
+      setFeedback({
+        type: "success",
+        text: `Result correction logged (${entry.oldMarks} → ${entry.newMarks}) and GPA/CGPA recomputed.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Correction failed.",
+      });
+    }
+  };
+
+  const handleSavePolicy = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePolicy) return;
+    const parsed = updateGradingPolicySchema.safeParse({
+      policyId: activePolicy.id,
+      institutionId: activeInstitutionId,
+      name: polName || activePolicy.name,
+      passingPercentage: polPassing,
+      repeatCourseRule: polRepeatRule,
+      includeTransferInCgpa: polIncludeTransfer,
+      requireSeparateMidFinalPass: polSepPass,
+    });
+    if (!parsed.success) {
+      setFeedback({
+        type: "error",
+        text: parsed.error.issues[0]?.message ?? "Invalid grading policy.",
+      });
+      return;
+    }
+    try {
+      updateGradingPolicy(parsed.data);
+      setFeedback({
+        type: "success",
+        text: "Grading policy saved and all student GPA/CGPA metrics recalculated.",
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Policy update failed.",
+      });
+    }
+  };
+
+  // Derived Gazette / DMC / Transcript payloads
+  const gazetteRows = buildSemesterGazette({
+    institutionId: activeInstitutionId,
+    semesterId: effectiveDmcSemesterId,
+    results: scopedResults,
+    students: scopedStudents,
+    courses: scopedCourses,
+  });
+
+  const dmcStudent = scopedStudents.find((s) => s.id === effectiveDmcStudentId);
+  const dmcSemester = scopedSemesters.find(
+    (s) => s.id === effectiveDmcSemesterId,
+  );
+  const dmcResults = scopedResults.filter(
+    (r) =>
+      r.studentId === effectiveDmcStudentId &&
+      r.semesterId === effectiveDmcSemesterId,
+  );
+  const dmcProgram = scopedPrograms.find((p) => p.id === dmcStudent?.programId);
+
+  const transcriptStudent = scopedStudents.find(
+    (s) => s.id === effectiveTranscriptStudentId,
+  );
+  const transcriptProgram = scopedPrograms.find(
+    (p) => p.id === transcriptStudent?.programId,
+  );
+  const transcriptData = transcriptStudent
+    ? buildStudentTranscript({
+        student: transcriptStudent,
+        results: scopedResults,
+        semesters: scopedSemesters,
+        courses: scopedCourses,
+        transferCredits,
+        policy: activePolicy,
+      })
+    : null;
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Examinations, Marks & Results Engine
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Phase 7 — Configurable grading policies, marks verification,
+            GPA/CGPA compilation, Gazette, DMC, Official Transcripts &
+            correction audit trail.
+          </p>
+        </div>
+
+        {isSuperAdmin && (
+          <select
+            value={activeInstitutionId}
+            onChange={(e) => {
+              const nextId = e.target.value;
+              setSelectedInstitutionId(nextId);
+              setSelectedExamId("");
+              setResultExamId("");
+              setDmcStudentId("");
+              setDmcSemesterId("");
+              setTranscriptStudentId("");
+              const nextPol = gradingPolicies.find(
+                (p) => p.institutionId === nextId,
+              );
+              if (nextPol) {
+                setPolName(nextPol.name);
+                setPolPassing(String(nextPol.passingPercentage));
+                setPolRepeatRule(nextPol.repeatCourseRule);
+                setPolIncludeTransfer(nextPol.includeTransferInCgpa);
+                setPolSepPass(nextPol.requireSeparateMidFinalPass);
+              }
+              setFeedback(null);
+            }}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+          >
+            {institutions.map((inst) => (
+              <option key={inst.id} value={inst.id}>
+                {inst.code} — {inst.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {feedback && (
+        <div
+          className={cn(
+            "no-print rounded-xl border px-4 py-3 text-xs font-medium",
+            feedback.type === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-rose-200 bg-rose-50 text-rose-700",
+          )}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="no-print flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        {(
+          [
+            ...(!isStudentOnly
+              ? [
+                  {
+                    key: "exams" as const,
+                    label: `Exams & Assessments (${scopedExams.length})`,
+                    icon: ClipboardCheck,
+                  },
+                  {
+                    key: "marks" as const,
+                    label: `Marks Entry & Verify (${scopedMarks.length})`,
+                    icon: BookCheck,
+                  },
+                ]
+              : []),
+            {
+              key: "results" as const,
+              label: `Results, Gazette & Transcripts (${scopedResults.length})`,
+              icon: Award,
+            },
+            {
+              key: "policies" as const,
+              label: "Grading Policies",
+              icon: Scale,
+            },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setTab(item.key);
+                setFeedback(null);
+              }}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition",
+                tab === item.key
+                  ? "bg-teal-600 text-white"
+                  : "bg-white text-slate-600 hover:bg-slate-100",
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: EXAMS & ASSESSMENTS */}
+      {tab === "exams" && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-4">
+            {canCreateExam && (
+              <form
+                onSubmit={handleCreateExamination}
+                className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+              >
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Schedule Examination
+                </h2>
+                <select
+                  value={exSemesterId || scopedSemesters[0]?.id || ""}
+                  onChange={(e) => setExSemesterId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {scopedSemesters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={exPolicyId || scopedPolicies[0]?.id || ""}
+                  onChange={(e) => setExPolicyId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {scopedPolicies.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      Policy: {p.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={exTitle}
+                  onChange={(e) => setExTitle(e.target.value)}
+                  placeholder="Title (e.g. Spring 2027 Final Exam)"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+                <select
+                  value={exType}
+                  onChange={(e) => setExType(e.target.value as ExamType)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  <option value="consolidated">Consolidated (Mid + Final)</option>
+                  <option value="midterm">Midterm</option>
+                  <option value="final">Final</option>
+                  <option value="practical">Practical</option>
+                  <option value="supplementary">Supplementary</option>
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    value={exStart}
+                    onChange={(e) => setExStart(e.target.value)}
+                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                  />
+                  <input
+                    type="date"
+                    value={exEnd}
+                    onChange={(e) => setExEnd(e.target.value)}
+                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Examination
+                </button>
+              </form>
+            )}
+
+            {canCreateExam && (
+              <form
+                onSubmit={handleCreateAssessment}
+                className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+              >
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Add Assessment Component
+                </h2>
+                <select
+                  value={asmExamId || scopedExams[0]?.id || ""}
+                  onChange={(e) => setAsmExamId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {scopedExams.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.title}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={asmOfferingId || scopedOfferings[0]?.id || ""}
+                  onChange={(e) => setAsmOfferingId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {scopedOfferings.map((o) => {
+                    const c = scopedCourses.find((cr) => cr.id === o.courseId);
+                    return (
+                      <option key={o.id} value={o.id}>
+                        {c?.courseCode} — {c?.title}
+                      </option>
+                    );
+                  })}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={asmType}
+                    onChange={(e) =>
+                      setAsmType(e.target.value as AssessmentComponentType)
+                    }
+                    className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                  >
+                    <option value="midterm">Midterm</option>
+                    <option value="final">Final</option>
+                    <option value="practical">Practical</option>
+                    <option value="sessional">Sessional</option>
+                    <option value="quiz">Quiz</option>
+                    <option value="assignment">Assignment</option>
+                    <option value="viva">Viva</option>
+                  </select>
+                  <input
+                    type="date"
+                    value={asmDate}
+                    onChange={(e) => setAsmDate(e.target.value)}
+                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={asmTitle}
+                  onChange={(e) => setAsmTitle(e.target.value)}
+                  placeholder="Assessment Title (e.g. Midterm Paper)"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500">
+                      Max Marks
+                    </label>
+                    <input
+                      type="number"
+                      value={asmMaxMarks}
+                      onChange={(e) => setAsmMaxMarks(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500">
+                      Weight %
+                    </label>
+                    <input
+                      type="number"
+                      value={asmWeightage}
+                      onChange={(e) => setAsmWeightage(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500">
+                      Pass Marks
+                    </label>
+                    <input
+                      type="number"
+                      value={asmPassing}
+                      onChange={(e) => setAsmPassing(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  Add Assessment Component
+                </button>
+              </form>
+            )}
+          </div>
+
+          <div className="space-y-4 lg:col-span-8">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
+                <h2 className="text-xs font-bold tracking-wide text-slate-700 uppercase">
+                  Scheduled Examinations
+                </h2>
+              </div>
+              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                <thead className="bg-slate-50 font-semibold text-slate-500 uppercase">
+                  <tr>
+                    <th className="px-5 py-3">Examination</th>
+                    <th className="px-5 py-3">Window</th>
+                    <th className="px-5 py-3">Assessments</th>
+                    <th className="px-5 py-3">Workflow Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {scopedExams.map((ex) => {
+                    const sem = scopedSemesters.find(
+                      (s) => s.id === ex.semesterId,
+                    );
+                    const count = scopedAssessments.filter(
+                      (a) => a.examinationId === ex.id,
+                    ).length;
+                    return (
+                      <tr key={ex.id}>
+                        <td className="px-5 py-3.5">
+                          <p className="font-semibold text-slate-900">
+                            {ex.title}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {sem?.title ?? "Semester"} • {ex.examType}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3.5 text-slate-600">
+                          {ex.startDate} → {ex.endDate}
+                        </td>
+                        <td className="px-5 py-3.5 font-semibold text-teal-700">
+                          {count} component(s)
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {canApproveExam ? (
+                            <select
+                              value={ex.status}
+                              disabled={ex.status === "locked"}
+                              onChange={(e) => {
+                                try {
+                                  transitionExaminationStatus(
+                                    ex.id,
+                                    e.target.value as ExamStatus,
+                                  );
+                                  setFeedback({
+                                    type: "success",
+                                    text: `Exam status changed to ${e.target.value}.`,
+                                  });
+                                } catch (err) {
+                                  setFeedback({
+                                    type: "error",
+                                    text:
+                                      err instanceof Error
+                                        ? err.message
+                                        : "Update failed.",
+                                  });
+                                }
+                              }}
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold capitalize text-slate-700 disabled:bg-slate-100"
+                            >
+                              <option value="draft">Draft</option>
+                              <option value="scheduled">Scheduled</option>
+                              <option value="marks_open">Marks Open</option>
+                              <option value="verified">Verified</option>
+                              <option value="published">Published</option>
+                              <option value="locked">Locked</option>
+                            </select>
+                          ) : (
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold capitalize text-slate-700">
+                              {ex.status.replace("_", " ")}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
+                <h2 className="text-xs font-bold tracking-wide text-slate-700 uppercase">
+                  Configured Assessment Components
+                </h2>
+              </div>
+              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                <thead className="bg-slate-50 font-semibold text-slate-500 uppercase">
+                  <tr>
+                    <th className="px-5 py-3">Course</th>
+                    <th className="px-5 py-3">Component</th>
+                    <th className="px-5 py-3">Max / Pass</th>
+                    <th className="px-5 py-3">Weightage</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {scopedAssessments.map((asm) => {
+                    const off = scopedOfferings.find(
+                      (o) => o.id === asm.courseOfferingId,
+                    );
+                    const crs = scopedCourses.find(
+                      (c) => c.id === off?.courseId,
+                    );
+                    return (
+                      <tr key={asm.id}>
+                        <td className="px-5 py-3 font-mono font-bold text-teal-700">
+                          {crs?.courseCode ?? asm.courseOfferingId}
+                        </td>
+                        <td className="px-5 py-3">
+                          <span className="font-semibold text-slate-900">
+                            {asm.title}
+                          </span>{" "}
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-slate-600">
+                            {asm.componentType}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-slate-700">
+                          {asm.maxMarks} (Pass: {asm.passingMarks})
+                        </td>
+                        <td className="px-5 py-3 font-semibold text-indigo-700">
+                          {asm.weightagePct}%
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: MARKS ENTRY & VERIFICATION */}
+      {tab === "marks" && (
+        <div className="space-y-4">
+          <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-3">
+            <div>
+              <label className="text-[11px] font-semibold text-slate-500 uppercase">
+                Examination
+              </label>
+              <select
+                value={effectiveExamId}
+                onChange={(e) => {
+                  setSelectedExamId(e.target.value);
+                  setSelectedAssessmentId("");
+                }}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              >
+                {scopedExams.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-slate-500 uppercase">
+                Assessment Component
+              </label>
+              <select
+                value={effectiveAssessmentId}
+                onChange={(e) => setSelectedAssessmentId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              >
+                {examAssessments.map((asm) => {
+                  const off = scopedOfferings.find(
+                    (o) => o.id === asm.courseOfferingId,
+                  );
+                  const crs = scopedCourses.find((c) => c.id === off?.courseId);
+                  return (
+                    <option key={asm.id} value={asm.id}>
+                      {crs?.courseCode} — {asm.title} ({asm.maxMarks} marks)
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div className="flex items-end">
+              <div className="w-full rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Max:{" "}
+                <strong className="text-slate-900">
+                  {currentAssessment?.maxMarks ?? 0}
+                </strong>{" "}
+                • Weightage:{" "}
+                <strong className="text-teal-700">
+                  {currentAssessment?.weightagePct ?? 0}%
+                </strong>{" "}
+                • Pass:{" "}
+                <strong className="text-slate-900">
+                  {currentAssessment?.passingMarks ?? 0}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+              <thead className="bg-slate-50 font-semibold text-slate-500 uppercase">
+                <tr>
+                  <th className="px-5 py-3">Roll & Reg #</th>
+                  <th className="px-5 py-3">Student</th>
+                  <th className="px-5 py-3">Obtained Marks</th>
+                  <th className="px-5 py-3">Absent</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Actions & Verification</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {scopedStudents.map((std) => {
+                  const existingMark = currentAssessment
+                    ? scopedMarks.find(
+                        (m) =>
+                          m.assessmentId === currentAssessment.id &&
+                          m.studentId === std.id,
+                      )
+                    : undefined;
+                  const isLockedOrVerified =
+                    existingMark?.verificationStatus === "verified" ||
+                    existingMark?.verificationStatus === "locked";
+                  const scoreVal =
+                    draftScores[std.id] ??
+                    (existingMark ? String(existingMark.obtainedMarks) : "");
+                  const absentVal =
+                    draftAbsents[std.id] ?? existingMark?.isAbsent ?? false;
+
+                  return (
+                    <tr key={std.id}>
+                      <td className="px-5 py-3.5">
+                        <p className="font-mono font-bold text-teal-700">
+                          {std.rollNumber}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500">
+                          {std.registrationNumber}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3.5 font-semibold text-slate-900">
+                        {std.fullName}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={0}
+                          max={currentAssessment?.maxMarks ?? 100}
+                          disabled={
+                            !canEditMarks || isLockedOrVerified || absentVal
+                          }
+                          value={absentVal ? "0" : scoreVal}
+                          onChange={(e) =>
+                            setDraftScores((prev) => ({
+                              ...prev,
+                              [std.id]: e.target.value,
+                            }))
+                          }
+                          placeholder={`0–${currentAssessment?.maxMarks ?? 100}`}
+                          className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs disabled:bg-slate-100"
+                        />
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <input
+                          type="checkbox"
+                          disabled={!canEditMarks || isLockedOrVerified}
+                          checked={absentVal}
+                          onChange={(e) =>
+                            setDraftAbsents((prev) => ({
+                              ...prev,
+                              [std.id]: e.target.checked,
+                            }))
+                          }
+                          className="accent-rose-600"
+                        />
+                      </td>
+                      <td className="px-5 py-3.5">
+                        {existingMark ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize",
+                              existingMark.verificationStatus === "locked"
+                                ? "bg-slate-900 text-white"
+                                : existingMark.verificationStatus === "verified"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : existingMark.verificationStatus ===
+                                      "submitted"
+                                    ? "bg-amber-50 text-amber-700"
+                                    : "bg-slate-100 text-slate-700",
+                            )}
+                          >
+                            {existingMark.verificationStatus === "locked" && (
+                              <Lock className="h-3 w-3" />
+                            )}
+                            {existingMark.verificationStatus}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">Not Entered</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {canEditMarks && !isLockedOrVerified && (
+                            <button
+                              type="button"
+                              onClick={() => handleSaveMark(std.id)}
+                              className="rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-700"
+                            >
+                              Save
+                            </button>
+                          )}
+                          {canEditMarks &&
+                            existingMark?.verificationStatus === "draft" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  transitionMarkVerification(
+                                    existingMark.id,
+                                    "submitted",
+                                  )
+                                }
+                                className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                              >
+                                Submit
+                              </button>
+                            )}
+                          {canApproveExam &&
+                            existingMark?.verificationStatus ===
+                              "submitted" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  transitionMarkVerification(
+                                    existingMark.id,
+                                    "verified",
+                                  )
+                                }
+                                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                              >
+                                Verify
+                              </button>
+                            )}
+                          {canApproveResults &&
+                            existingMark?.verificationStatus === "verified" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  transitionMarkVerification(
+                                    existingMark.id,
+                                    "locked",
+                                  )
+                                }
+                                className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-900"
+                              >
+                                Lock
+                              </button>
+                            )}
+                          {canApproveResults &&
+                            existingMark &&
+                            isLockedOrVerified && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCorrectingMark(existingMark);
+                                  setCorrectionMarks(
+                                    String(existingMark.obtainedMarks),
+                                  );
+                                  setCorrectionReason("");
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                              >
+                                <ShieldAlert className="h-3 w-3" />
+                                Correct Marks
+                              </button>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: RESULTS, GAZETTE, DMC, TRANSCRIPTS & CORRECTIONS */}
+      {tab === "results" && (
+        <div className="space-y-4">
+          {/* Action Toolbar */}
+          <div className="no-print flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  {
+                    key: "gazette",
+                    label: "Result Gazette",
+                    icon: FileSpreadsheet,
+                  },
+                  { key: "dmc", label: "DMC (Mark Sheet)", icon: FileText },
+                  {
+                    key: "transcript",
+                    label: "Official Transcript",
+                    icon: Award,
+                  },
+                  ...(!isStudentOnly
+                    ? [
+                        {
+                          key: "corrections" as const,
+                          label: `Correction History (${scopedCorrections.length})`,
+                          icon: History,
+                        },
+                      ]
+                    : []),
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setDocView(item.key)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition",
+                      docView === item.key
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!isStudentOnly && canCompileResults && (
+                <>
+                  <select
+                    value={effectiveResultExamId}
+                    onChange={(e) => setResultExamId(e.target.value)}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {scopedExams.map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.title}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleCompileResults}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Compile GPA / CGPA
+                  </button>
+                </>
+              )}
+              {!isStudentOnly && canApproveResults && effectiveResultExamId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    transitionExamResultsStatus(
+                      effectiveResultExamId,
+                      "published",
+                    );
+                    setFeedback({
+                      type: "success",
+                      text: "Exam results published to student portals & official documents.",
+                    });
+                  }}
+                  className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  Publish Results
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print A4
+              </button>
+            </div>
+          </div>
+
+          {/* VIEW A: RESULT GAZETTE */}
+          {docView === "gazette" && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+              <div className="no-print mb-4 flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500">
+                  Select Semester for Gazette:
+                </span>
+                <select
+                  value={effectiveDmcSemesterId}
+                  onChange={(e) => setDmcSemesterId(e.target.value)}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                >
+                  {scopedSemesters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="border-b border-slate-200 pb-4 text-center">
+                <p className="text-xs font-bold tracking-widest text-teal-700 uppercase">
+                  {activeInstitution?.name ?? "College"}
+                </p>
+                <h2 className="mt-1 text-lg font-bold text-slate-900">
+                  OFFICIAL SEMESTER RESULT GAZETTE
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Affiliated with {activeInstitution?.affiliation} •{" "}
+                  {dmcSemester?.title ?? "Semester"} • Policy:{" "}
+                  {activePolicy?.name}
+                </p>
+              </div>
+
+              <div className="mt-4 overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                  <thead className="bg-slate-50 font-semibold text-slate-600 uppercase">
+                    <tr>
+                      <th className="px-4 py-2.5">Roll / Reg #</th>
+                      <th className="px-4 py-2.5">Student Name</th>
+                      <th className="px-4 py-2.5">Course Breakdown</th>
+                      <th className="px-4 py-2.5">Cr.Hrs</th>
+                      <th className="px-4 py-2.5">SGPA</th>
+                      <th className="px-4 py-2.5">CGPA</th>
+                      <th className="px-4 py-2.5">Standing</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {gazetteRows.map((row) => (
+                      <tr key={row.studentId}>
+                        <td className="px-4 py-3">
+                          <p className="font-mono font-bold text-slate-900">
+                            {row.rollNumber}
+                          </p>
+                          <p className="font-mono text-[11px] text-slate-500">
+                            {row.registrationNumber}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-slate-900">
+                            {row.fullName}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            S/D of {row.fatherName}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            {row.courses.map((c) => (
+                              <span
+                                key={c.courseCode}
+                                className={cn(
+                                  "rounded border px-2 py-0.5 font-mono text-[11px]",
+                                  c.isPass
+                                    ? "border-slate-200 bg-slate-50 text-slate-800"
+                                    : "border-rose-200 bg-rose-50 text-rose-700",
+                                )}
+                              >
+                                {c.courseCode}: {c.obtainedMarks}/{c.maxMarks} (
+                                <strong>{c.letterGrade}</strong>)
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 font-semibold">
+                          {row.totalCredits}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-teal-700">
+                          {row.semesterGpa.toFixed(2)}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-indigo-700">
+                          {row.cumulativeCgpa.toFixed(2)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={cn(
+                              "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                              row.standing === "Pass"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-rose-50 text-rose-700",
+                            )}
+                          >
+                            {row.standing}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {gazetteRows.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="px-4 py-8 text-center text-slate-500"
+                        >
+                          No compiled results found for this semester yet. Click{" "}
+                          <strong>Compile GPA / CGPA</strong> above.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW B: DMC (DETAILED MARKS CERTIFICATE) */}
+          {docView === "dmc" && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
+              <div className="no-print mb-5 flex flex-wrap gap-3 border-b border-slate-100 pb-4">
+                <select
+                  value={effectiveDmcStudentId}
+                  onChange={(e) => setDmcStudentId(e.target.value)}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                >
+                  {scopedStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.rollNumber} — {s.fullName}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={effectiveDmcSemesterId}
+                  onChange={(e) => setDmcSemesterId(e.target.value)}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                >
+                  {scopedSemesters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="border-b-2 border-slate-900 pb-4 text-center">
+                <p className="text-sm font-bold tracking-wider text-teal-700 uppercase">
+                  {activeInstitution?.name}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Affiliated with {activeInstitution?.affiliation} •{" "}
+                  {activeInstitution?.city}
+                </p>
+                <h2 className="mt-2 text-lg font-bold tracking-tight text-slate-900">
+                  DETAILED MARKS CERTIFICATE (DMC)
+                </h2>
+              </div>
+
+              {dmcStudent && (
+                <dl className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-3">
+                  <div>
+                    <dt className="text-slate-500">Student Name</dt>
+                    <dd className="font-bold text-slate-900">
+                      {dmcStudent.fullName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Father Name</dt>
+                    <dd className="font-semibold text-slate-800">
+                      {dmcStudent.fatherName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Registration No.</dt>
+                    <dd className="font-mono font-bold text-teal-700">
+                      {dmcStudent.registrationNumber}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Roll Number</dt>
+                    <dd className="font-mono font-bold text-slate-900">
+                      {dmcStudent.rollNumber}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Program</dt>
+                    <dd className="font-semibold text-slate-800">
+                      {dmcProgram?.name ?? "Degree Program"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Semester</dt>
+                    <dd className="font-semibold text-slate-800">
+                      {dmcSemester?.title ?? "Semester"}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+
+              <table className="mt-5 min-w-full divide-y divide-slate-300 border border-slate-300 text-left text-xs">
+                <thead className="bg-slate-100 font-bold text-slate-700 uppercase">
+                  <tr>
+                    <th className="px-4 py-2.5">Code</th>
+                    <th className="px-4 py-2.5">Course Title</th>
+                    <th className="px-4 py-2.5">Cr.Hrs</th>
+                    <th className="px-4 py-2.5">Max</th>
+                    <th className="px-4 py-2.5">Obtained</th>
+                    <th className="px-4 py-2.5">Grade</th>
+                    <th className="px-4 py-2.5">GP</th>
+                    <th className="px-4 py-2.5">QP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {dmcResults.map((res) => {
+                    const crs = scopedCourses.find(
+                      (c) => c.id === res.courseId,
+                    );
+                    return (
+                      <tr key={res.id}>
+                        <td className="px-4 py-2.5 font-mono font-bold">
+                          {crs?.courseCode}
+                        </td>
+                        <td className="px-4 py-2.5 font-medium">
+                          {crs?.title}
+                        </td>
+                        <td className="px-4 py-2.5">{res.creditHours}</td>
+                        <td className="px-4 py-2.5">{res.totalMaxMarks}</td>
+                        <td className="px-4 py-2.5 font-semibold">
+                          {res.totalObtainedMarks} ({res.percentage}%)
+                        </td>
+                        <td className="px-4 py-2.5 font-bold">
+                          {res.letterGrade}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {res.gradePoint.toFixed(2)}
+                        </td>
+                        <td className="px-4 py-2.5 font-semibold">
+                          {res.qualityPoints.toFixed(2)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {dmcResults.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="px-4 py-6 text-center text-slate-500"
+                      >
+                        No compiled course results available for this student in
+                        the selected semester.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 text-xs">
+                <div>
+                  <span className="text-slate-500">Semester GPA (SGPA): </span>
+                  <strong className="text-base text-teal-700">
+                    {(dmcResults[0]?.semesterGpa ?? 0).toFixed(2)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Cumulative CGPA: </span>
+                  <strong className="text-base text-indigo-700">
+                    {(dmcResults[0]?.cumulativeCgpa ?? 0).toFixed(2)}
+                  </strong>{" "}
+                  <span className="text-slate-400">
+                    / {activePolicy?.cgpaScale.toFixed(2) ?? "4.00"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-10 grid grid-cols-3 gap-6 pt-6 text-center text-[11px] text-slate-600">
+                <div className="border-t border-slate-400 pt-2">
+                  Prepared By (Exam Branch)
+                </div>
+                <div className="border-t border-slate-400 pt-2">
+                  Controller of Examinations
+                </div>
+                <div className="border-t border-slate-400 pt-2">
+                  Principal ({activeInstitution?.code})
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW C: OFFICIAL ACADEMIC TRANSCRIPT */}
+          {docView === "transcript" && transcriptStudent && transcriptData && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
+              <div className="no-print mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
+                <span className="text-xs font-semibold text-slate-600">
+                  Select Student for Official Transcript:
+                </span>
+                <select
+                  value={effectiveTranscriptStudentId}
+                  onChange={(e) => setTranscriptStudentId(e.target.value)}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                >
+                  {scopedStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.rollNumber} — {s.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="border-b-2 border-slate-900 pb-4 text-center">
+                <p className="text-sm font-bold tracking-wider text-teal-700 uppercase">
+                  {activeInstitution?.name}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Affiliated with {activeInstitution?.affiliation}
+                </p>
+                <h2 className="mt-2 text-lg font-bold text-slate-900">
+                  OFFICIAL ACADEMIC TRANSCRIPT
+                </h2>
+              </div>
+
+              <dl className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-4">
+                <div>
+                  <dt className="text-slate-500">Student Name</dt>
+                  <dd className="font-bold text-slate-900">
+                    {transcriptStudent.fullName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Registration #</dt>
+                  <dd className="font-mono font-bold text-teal-700">
+                    {transcriptStudent.registrationNumber}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Roll #</dt>
+                  <dd className="font-mono font-bold">
+                    {transcriptStudent.rollNumber}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Program</dt>
+                  <dd className="font-semibold">
+                    {transcriptProgram?.name ?? "Degree Program"}
+                  </dd>
+                </div>
+              </dl>
+
+              {transcriptData.transferCredits.length > 0 && (
+                <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+                  <h3 className="text-xs font-bold text-amber-900 uppercase">
+                    Transferred Course Credits (
+                    {activePolicy?.includeTransferInCgpa
+                      ? "Included in CGPA per Policy"
+                      : "Counted Toward Earned Credits Only — Excluded from CGPA"}
+                    )
+                  </h3>
+                  <table className="mt-2 min-w-full divide-y divide-amber-200 text-left text-xs">
+                    <thead>
+                      <tr className="text-[11px] font-semibold text-amber-900">
+                        <th className="py-1.5">Code</th>
+                        <th className="py-1.5">Course Title</th>
+                        <th className="py-1.5">Source Institution</th>
+                        <th className="py-1.5">Cr.Hrs</th>
+                        <th className="py-1.5">Grade (GP)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-amber-100">
+                      {transcriptData.transferCredits.map((tc) => (
+                        <tr key={tc.id}>
+                          <td className="py-1.5 font-mono font-bold">
+                            {tc.courseCode}
+                          </td>
+                          <td className="py-1.5">{tc.courseTitle}</td>
+                          <td className="py-1.5 text-slate-600">
+                            {tc.sourceInstitution}
+                          </td>
+                          <td className="py-1.5">{tc.creditHours}</td>
+                          <td className="py-1.5 font-semibold">
+                            {tc.gradeEarned} ({tc.gradePoints.toFixed(2)})
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="mt-5 space-y-4">
+                {transcriptData.semesterBlocks.map((block) => (
+                  <div
+                    key={block.semesterId}
+                    className="overflow-hidden rounded-xl border border-slate-200"
+                  >
+                    <div className="flex items-center justify-between bg-slate-100 px-4 py-2 text-xs font-bold text-slate-800">
+                      <span>{block.semesterTitle}</span>
+                      <span>
+                        Cr.Hrs: {block.semesterCredits} • SGPA:{" "}
+                        {block.semesterGpa.toFixed(2)}
+                      </span>
+                    </div>
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                      <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase">
+                        <tr>
+                          <th className="px-4 py-2">Code</th>
+                          <th className="px-4 py-2">Course Title</th>
+                          <th className="px-4 py-2">Cr.Hrs</th>
+                          <th className="px-4 py-2">Marks</th>
+                          <th className="px-4 py-2">Grade</th>
+                          <th className="px-4 py-2">GP</th>
+                          <th className="px-4 py-2">QP</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {block.courses.map((c) => (
+                          <tr key={`${block.semesterId}-${c.courseCode}`}>
+                            <td className="px-4 py-2 font-mono font-bold">
+                              {c.courseCode}
+                            </td>
+                            <td className="px-4 py-2">
+                              {c.courseTitle}{" "}
+                              {c.isRepeat && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                  Repeated
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2">{c.creditHours}</td>
+                            <td className="px-4 py-2">
+                              {c.totalObtainedMarks}/{c.totalMaxMarks}
+                            </td>
+                            <td className="px-4 py-2 font-bold">
+                              {c.letterGrade}
+                            </td>
+                            <td className="px-4 py-2">
+                              {c.gradePoint.toFixed(2)}
+                            </td>
+                            <td className="px-4 py-2 font-semibold">
+                              {c.qualityPoints.toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-6 grid gap-3 rounded-xl border border-slate-200 bg-slate-900 p-5 text-xs text-white sm:grid-cols-4">
+                <div>
+                  <p className="text-slate-400">Institutional Credits</p>
+                  <p className="mt-1 text-base font-bold">
+                    {transcriptData.earnedInstitutionalCredits}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-400">Transferred Credits</p>
+                  <p className="mt-1 text-base font-bold">
+                    {transcriptData.transferredCredits}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-400">Total Completed Credits</p>
+                  <p className="mt-1 text-base font-bold">
+                    {transcriptData.totalCompletedCredits}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-400">Cumulative CGPA</p>
+                  <p className="mt-1 text-base font-bold text-teal-400">
+                    {transcriptData.cumulativeCgpa.toFixed(2)} /{" "}
+                    {activePolicy?.cgpaScale.toFixed(2) ?? "4.00"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW D: RESULT CORRECTION HISTORY */}
+          {docView === "corrections" && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
+                <h2 className="text-xs font-bold tracking-wide text-slate-700 uppercase">
+                  Immutable Result Correction Audit Log
+                </h2>
+              </div>
+              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                <thead className="bg-slate-50 font-semibold text-slate-500 uppercase">
+                  <tr>
+                    <th className="px-5 py-3">Date</th>
+                    <th className="px-5 py-3">Student</th>
+                    <th className="px-5 py-3">Course / Assessment</th>
+                    <th className="px-5 py-3">Marks Change</th>
+                    <th className="px-5 py-3">Grade Change</th>
+                    <th className="px-5 py-3">Justification & Approver</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {scopedCorrections.map((c) => {
+                    const std = scopedStudents.find((s) => s.id === c.studentId);
+                    return (
+                      <tr key={c.id}>
+                        <td className="px-5 py-3.5 text-slate-500">
+                          {formatShortDate(c.createdAt)}
+                        </td>
+                        <td className="px-5 py-3.5 font-semibold text-slate-900">
+                          {std?.fullName ?? c.studentId}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className="font-mono font-bold text-teal-700">
+                            {c.courseCode}
+                          </span>{" "}
+                          — {c.assessmentTitle}
+                        </td>
+                        <td className="px-5 py-3.5 font-mono">
+                          <span className="text-rose-600">{c.oldMarks}</span> →{" "}
+                          <span className="font-bold text-emerald-700">
+                            {c.newMarks}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 font-mono font-bold">
+                          {c.oldGrade} → {c.newGrade}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <p className="text-slate-800">{c.reason}</p>
+                          <p className="text-[11px] text-slate-500">
+                            Approved by {c.approvedByName}
+                          </p>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: CONFIGURABLE GRADING POLICIES */}
+      {tab === "policies" && activePolicy && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={handleSavePolicy}
+            className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5"
+          >
+            <h2 className="text-sm font-semibold text-slate-900">
+              Institutional Grading & CGPA Policy
+            </h2>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600">
+                Policy Name
+              </label>
+              <input
+                type="text"
+                disabled={!canEditMarks}
+                value={polName || activePolicy.name}
+                onChange={(e) => setPolName(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Passing Percentage (%)
+                </label>
+                <input
+                  type="number"
+                  disabled={!canEditMarks}
+                  value={polPassing}
+                  onChange={(e) => setPolPassing(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Repeat Course Rule
+                </label>
+                <select
+                  disabled={!canEditMarks}
+                  value={polRepeatRule}
+                  onChange={(e) =>
+                    setPolRepeatRule(e.target.value as RepeatCourseRule)
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  <option value="latest_attempt">Latest Attempt Replaces</option>
+                  <option value="highest_grade">Highest Grade Kept</option>
+                  <option value="average_attempts">Average All Attempts</option>
+                </select>
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                disabled={!canEditMarks}
+                checked={polIncludeTransfer}
+                onChange={(e) => setPolIncludeTransfer(e.target.checked)}
+                className="accent-teal-600"
+              />
+              Include Transferred Course Grades in Cumulative CGPA
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                disabled={!canEditMarks}
+                checked={polSepPass}
+                onChange={(e) => setPolSepPass(e.target.checked)}
+                className="accent-teal-600"
+              />
+              Require Passing Midterm & Final Separately
+            </label>
+            {canEditMarks && (
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+              >
+                Save Policy & Recalculate CGPA
+              </button>
+            )}
+          </form>
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-7">
+            <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
+              <h2 className="text-xs font-bold tracking-wide text-slate-700 uppercase">
+                Configured Letter Grade & GPA Scale ({activePolicy.cgpaScale.toFixed(2)} Scale)
+              </h2>
+            </div>
+            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+              <thead className="bg-slate-50 font-semibold text-slate-500 uppercase">
+                <tr>
+                  <th className="px-5 py-3">Percentage Range</th>
+                  <th className="px-5 py-3">Letter Grade</th>
+                  <th className="px-5 py-3">Grade Point</th>
+                  <th className="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {activePolicy.scaleRules.map((rule) => (
+                  <tr key={rule.id}>
+                    <td className="px-5 py-2.5 font-mono">
+                      {rule.minPercentage}% – {rule.maxPercentage}%
+                    </td>
+                    <td className="px-5 py-2.5 font-bold text-slate-900">
+                      {rule.letterGrade}
+                    </td>
+                    <td className="px-5 py-2.5 font-semibold text-teal-700">
+                      {rule.gradePoint.toFixed(2)}
+                    </td>
+                    <td className="px-5 py-2.5">
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                          rule.isPassing
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-rose-50 text-rose-700",
+                        )}
+                      >
+                        {rule.remarks ?? (rule.isPassing ? "Pass" : "Fail")}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* RESULT CORRECTION MODAL */}
+      <Modal
+        open={Boolean(correctingMark)}
+        onClose={() => setCorrectingMark(null)}
+        title="Controlled Result / Marks Correction"
+        subtitle="Verified or locked marks require an audited justification and automatically recompute GPA/CGPA."
+      >
+        {correctingMark && (
+          <form onSubmit={handleApplyCorrection} className="space-y-4">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              Previous Marks: <strong>{correctingMark.obtainedMarks}</strong>{" "}
+              (Status: {correctingMark.verificationStatus})
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Corrected Marks
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                min={0}
+                value={correctionMarks}
+                onChange={(e) => setCorrectionMarks(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Mandatory Audit Reason
+              </label>
+              <textarea
+                rows={3}
+                value={correctionReason}
+                onChange={(e) => setCorrectionReason(e.target.value)}
+                placeholder="e.g. Rechecking approved by Controller — Question 3 marks missed during totaling."
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCorrectingMark(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+              >
+                Approve & Log Correction
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
+}

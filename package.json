@@ -4,9 +4,9 @@
   "private": true,
   "description": "Quick Campus ERP — Multi-tenant College ERP System by QuickTouch Technologies Ltd.",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 3000 -H 0.0.0.0",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -p 3000 -H 0.0.0.0",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/setup-loader.mjs --test tests/*.test.ts"

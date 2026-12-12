@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Layers,
   Plus,
+  Trash2,
   Users,
 } from "lucide-react";
 import {
@@ -49,11 +50,17 @@ export default function CollegeSetupPage() {
     addSemester,
     transitionSemesterStatus,
     addSection,
+    deleteDepartment,
+    deleteProgram,
+    deleteAcademicSession,
+    deleteSemester,
+    deleteSection,
   } = useErp();
 
   const isSuperAdmin = getEffectiveRoles(user).includes("platform_super_admin");
   const canCreate = hasModulePermission(user, "academics", "create");
   const canUpdate = hasModulePermission(user, "academics", "update");
+  const canDelete = hasModulePermission(user, "academics", "delete");
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
     user.institutionId ?? institutions[0]?.id ?? "inst-qgc-01",
@@ -492,15 +499,29 @@ export default function CollegeSetupPage() {
                         {dept.isActive ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    {canUpdate && (
+                    {(canUpdate || canDelete) && (
                       <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => toggleDepartmentActive(dept.id)}
-                          className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                        >
-                          {dept.isActive ? "Deactivate" : "Activate"}
-                        </button>
+                        <div className="flex justify-end gap-2">
+                          {canUpdate && (
+                            <button
+                              type="button"
+                              onClick={() => toggleDepartmentActive(dept.id)}
+                              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                            >
+                              {dept.isActive ? "Deactivate" : "Activate"}
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => deleteDepartment(dept.id)}
+                              className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                              title="Delete Department"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -639,6 +660,7 @@ export default function CollegeSetupPage() {
                   <th className="px-5 py-3">Program</th>
                   <th className="px-5 py-3">Level</th>
                   <th className="px-5 py-3">Structure</th>
+                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -668,6 +690,18 @@ export default function CollegeSetupPage() {
                         {prog.totalSemesters} Semesters • {prog.durationYears} Yrs
                         • {prog.minCreditHours} Cr.Hrs
                       </td>
+                      {canDelete && (
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteProgram(prog.id)}
+                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                            title="Delete Program"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -782,22 +816,34 @@ export default function CollegeSetupPage() {
                       {sess.startDate} → {sess.endDate}
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      {sess.isCurrent ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Current Session
-                        </span>
-                      ) : (
-                        canUpdate && (
+                      <div className="flex items-center justify-end gap-2">
+                        {sess.isCurrent ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Current Session
+                          </span>
+                        ) : (
+                          canUpdate && (
+                            <button
+                              type="button"
+                              onClick={() => setCurrentAcademicSession(sess.id)}
+                              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                            >
+                              Set Current
+                            </button>
+                          )
+                        )}
+                        {canDelete && (
                           <button
                             type="button"
-                            onClick={() => setCurrentAcademicSession(sess.id)}
-                            className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                            onClick={() => deleteAcademicSession(sess.id)}
+                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                            title="Delete Session"
                           >
-                            Set Current
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
-                        )
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -951,23 +997,37 @@ export default function CollegeSetupPage() {
                           {sem.status}
                         </span>
                       </td>
-                      {canUpdate && (
+                      {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          <select
-                            value={sem.status}
-                            onChange={(e) =>
-                              transitionSemesterStatus(
-                                sem.id,
-                                e.target.value as SemesterStatus,
-                              )
-                            }
-                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
-                          >
-                            <option value="upcoming">upcoming</option>
-                            <option value="active">active</option>
-                            <option value="frozen">frozen</option>
-                            <option value="completed">completed</option>
-                          </select>
+                          <div className="flex items-center justify-end gap-2">
+                            {canUpdate && (
+                              <select
+                                value={sem.status}
+                                onChange={(e) =>
+                                  transitionSemesterStatus(
+                                    sem.id,
+                                    e.target.value as SemesterStatus,
+                                  )
+                                }
+                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+                              >
+                                <option value="upcoming">upcoming</option>
+                                <option value="active">active</option>
+                                <option value="frozen">frozen</option>
+                                <option value="completed">completed</option>
+                              </select>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteSemester(sem.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Semester"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -1087,6 +1147,7 @@ export default function CollegeSetupPage() {
                   <th className="px-5 py-3">Program</th>
                   <th className="px-5 py-3">Shift</th>
                   <th className="px-5 py-3">Capacity</th>
+                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1114,6 +1175,18 @@ export default function CollegeSetupPage() {
                       <td className="px-5 py-3.5 text-xs font-semibold text-slate-800">
                         {sec.capacity} seats
                       </td>
+                      {canDelete && (
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteSection(sec.id)}
+                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                            title="Delete Section"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

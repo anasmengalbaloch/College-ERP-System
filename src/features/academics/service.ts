@@ -179,10 +179,24 @@ export function createAllocationRecord(
   };
 }
 
+export function transitionCourseOfferingStatusRecord(
+  offering: CourseOffering,
+  nextStatus: CourseOffering["status"],
+): CourseOffering {
+  if (offering.status === "locked" && nextStatus !== "locked") {
+    throw new Error("Locked course offerings cannot be reverted.");
+  }
+  return {
+    ...offering,
+    status: nextStatus,
+  };
+}
+
 export function createTimetableSlotRecord(
   input: CreateTimetableSlotInput,
   existing: TimetableSlot[],
   offerings: CourseOffering[],
+  allocations: CourseAllocation[] = [],
 ): TimetableSlot {
   const validOffering = offerings.some(
     (o) =>
@@ -206,6 +220,39 @@ export function createTimetableSlotRecord(
     throw new Error(
       `Room "${input.roomLabel}" already has a scheduled class during ${input.startTime}–${input.endTime}.`,
     );
+  }
+
+  if (allocations.length > 0) {
+    const targetTeachers = new Set(
+      allocations
+        .filter(
+          (a) =>
+            a.institutionId === input.institutionId &&
+            a.courseOfferingId === input.courseOfferingId,
+        )
+        .map((a) => a.teacherUserId),
+    );
+    if (targetTeachers.size > 0) {
+      const teacherClash = existing.some((slot) => {
+        if (
+          slot.institutionId !== input.institutionId ||
+          slot.dayOfWeek !== input.dayOfWeek ||
+          !(input.startTime < slot.endTime && input.endTime > slot.startTime)
+        ) {
+          return false;
+        }
+        return allocations.some(
+          (a) =>
+            a.courseOfferingId === slot.courseOfferingId &&
+            targetTeachers.has(a.teacherUserId),
+        );
+      });
+      if (teacherClash) {
+        throw new Error(
+          `Assigned teacher already has a clash on this day between ${input.startTime}–${input.endTime}.`,
+        );
+      }
+    }
   }
 
   return {

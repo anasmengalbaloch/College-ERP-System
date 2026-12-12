@@ -7,6 +7,8 @@ import {
   GraduationCap,
   Layers,
   Plus,
+  Printer,
+  Trash2,
   UserCheck,
 } from "lucide-react";
 import {
@@ -49,13 +51,19 @@ export default function AcademicsPage() {
     addCourse,
     addStudySchemeEntry,
     addCourseOffering,
+    transitionCourseOfferingStatus,
     allocateTeacherToOffering,
     addTimetableSlot,
+    deleteCourse,
+    deleteStudySchemeEntry,
+    deleteCourseOffering,
+    deleteTimetableSlot,
   } = useErp();
 
   const isSuperAdmin = getEffectiveRoles(user).includes("platform_super_admin");
   const canCreate = hasModulePermission(user, "academics", "create");
   const canUpdate = hasModulePermission(user, "academics", "update");
+  const canDelete = hasModulePermission(user, "academics", "delete");
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
     user.institutionId ?? institutions[0]?.id ?? "inst-qgc-01",
@@ -78,12 +86,13 @@ export default function AcademicsPage() {
   const [labCr, setLabCr] = useState("0");
   const [prereqId, setPrereqId] = useState("");
 
-  // Study scheme form
+  // Study scheme form & filter
   const [ssProgramId, setSsProgramId] = useState("");
   const [ssSessionId, setSsSessionId] = useState("");
   const [ssSemester, setSsSemester] = useState("1");
   const [ssCourseId, setSsCourseId] = useState("");
   const [ssElective, setSsElective] = useState(false);
+  const [schemeProgramFilter, setSchemeProgramFilter] = useState("all");
 
   // Offering & Allocation forms
   const [offCourseId, setOffCourseId] = useState("");
@@ -478,6 +487,7 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Course Title</th>
                   <th className="px-5 py-3">Credit Hours</th>
                   <th className="px-5 py-3">Prerequisite</th>
+                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -508,6 +518,18 @@ export default function AcademicsPage() {
                       <td className="px-5 py-3.5 text-xs text-slate-500">
                         {prereq ? prereq.courseCode : "—"}
                       </td>
+                      {canDelete && (
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteCourse(crs.id)}
+                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                            title="Delete Course"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -596,6 +618,23 @@ export default function AcademicsPage() {
               canCreate ? "lg:col-span-8" : "lg:col-span-12",
             )}
           >
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 px-5 py-3">
+              <span className="text-xs font-semibold text-slate-700">
+                Program Study Schemes
+              </span>
+              <select
+                value={schemeProgramFilter}
+                onChange={(e) => setSchemeProgramFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 outline-none focus:border-teal-600"
+              >
+                <option value="all">All Programs</option>
+                {scopedPrograms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code} — {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
                 <tr>
@@ -603,10 +642,18 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Semester</th>
                   <th className="px-5 py-3">Course</th>
                   <th className="px-5 py-3">Type</th>
+                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {scopedSchemes.map((entry) => {
+                {scopedSchemes
+                  .filter(
+                    (entry) =>
+                      schemeProgramFilter === "all" ||
+                      entry.programId === schemeProgramFilter,
+                  )
+                  .sort((a, b) => a.semesterNumber - b.semesterNumber)
+                  .map((entry) => {
                   const prog = scopedPrograms.find(
                     (p) => p.id === entry.programId,
                   );
@@ -635,6 +682,18 @@ export default function AcademicsPage() {
                           {entry.isElective ? "Elective" : "Core"}
                         </span>
                       </td>
+                      {canDelete && (
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteStudySchemeEntry(entry.id)}
+                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                            title="Remove from Study Scheme"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -749,6 +808,8 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Course Offering</th>
                   <th className="px-5 py-3">Semester / Section</th>
                   <th className="px-5 py-3">Allocated Teacher(s)</th>
+                  <th className="px-5 py-3">Status</th>
+                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -794,6 +855,56 @@ export default function AcademicsPage() {
                           <span className="text-slate-400">Unassigned</span>
                         )}
                       </td>
+                      <td className="px-5 py-3.5 text-xs">
+                        {canUpdate ? (
+                          <select
+                            value={off.status}
+                            disabled={off.status === "locked"}
+                            onChange={(e) => {
+                              try {
+                                transitionCourseOfferingStatus(
+                                  off.id,
+                                  e.target.value as typeof off.status,
+                                );
+                                setFeedback({
+                                  type: "success",
+                                  text: `${crs?.courseCode ?? "Offering"} status set to ${e.target.value}.`,
+                                });
+                              } catch (err) {
+                                setFeedback({
+                                  type: "error",
+                                  text:
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Status update failed.",
+                                });
+                              }
+                            }}
+                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold capitalize text-slate-700 disabled:bg-slate-100"
+                          >
+                            <option value="open">Open</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="locked">Locked</option>
+                          </select>
+                        ) : (
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-slate-700">
+                            {off.status.replace("_", " ")}
+                          </span>
+                        )}
+                      </td>
+                      {canDelete && (
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteCourseOffering(off.id)}
+                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                            title="Delete Offering"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -874,6 +985,19 @@ export default function AcademicsPage() {
               canCreate ? "lg:col-span-8" : "lg:col-span-12",
             )}
           >
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 px-5 py-3">
+              <span className="text-xs font-semibold text-slate-700">
+                Weekly Class Schedule (Room & Teacher Clash Guarded)
+              </span>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="no-print inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print Timetable
+              </button>
+            </div>
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
                 <tr>
@@ -881,10 +1005,17 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Time</th>
                   <th className="px-5 py-3">Course</th>
                   <th className="px-5 py-3">Room</th>
+                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {scopedTimetable.map((slot) => {
+                {[...scopedTimetable]
+                  .sort((a, b) =>
+                    a.dayOfWeek !== b.dayOfWeek
+                      ? a.dayOfWeek - b.dayOfWeek
+                      : a.startTime.localeCompare(b.startTime),
+                  )
+                  .map((slot) => {
                   const off = scopedOfferings.find(
                     (o) => o.id === slot.courseOfferingId,
                   );
@@ -910,6 +1041,18 @@ export default function AcademicsPage() {
                           {slot.roomLabel}
                         </span>
                       </td>
+                      {canDelete && (
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteTimetableSlot(slot.id)}
+                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                            title="Delete Timetable Slot"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

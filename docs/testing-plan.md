@@ -82,5 +82,55 @@
 
 ## 7. Phase 6 Test Checklist
 
-- [x] `/academics` supports tenant-scoped Courses Catalog (with theory + lab credit hours & prerequisites), Study Schemes, Course Offerings & Teacher Allocations, and Timetable Builder.
-- [x] `npm test` passes `tests/phase6-academics.test.ts` (duplicate course code checks, cross-tenant guards, timetable room clash detection, and `/academics` RBAC).
+- [x] `/academics` supports tenant-scoped Courses Catalog (with theory + lab credit hours & prerequisites), Study Schemes, Course Offerings (including status transitions) & Teacher Allocations, and printable Timetable Builder (room + teacher clash detection).
+- [x] `npm test` passes `tests/phase6-academics.test.ts` (duplicate course code checks, cross-tenant guards, timetable room & teacher clash detection, offering locks, and `/academics` RBAC).
+
+---
+
+## 8. Phase 7 Test Checklist
+
+- [x] `/exams` supports tenant-scoped Examination Setup, Assessments with 100% weightage guard, Marks Entry & Verification (`draft -> submitted -> verified -> locked`), and audited Result Corrections.
+- [x] Configurable Grading Policies support dynamic percentage-to-GPA scales, `repeatCourseRule` (`latest_attempt`, `highest_grade`, `average_attempts`), and `includeTransferInCgpa` toggles.
+- [x] Printable A4 outputs implemented for **Result Gazette**, **DMC**, and **Official Academic Transcript** (with transferred credit hours & immutable correction log).
+- [x] `npm test` passes `tests/phase7-exams-results.test.ts` and `/exams` RBAC route guards.
+
+---
+
+## 9. Phase 8 Test Checklist
+
+- [x] `/finance` supports tenant-scoped Fee Structures, Scholarships/Concessions, Single & Bulk Semester Fee Challan generation, Payment Collection (cash/bank challan/IBFT/online), Late Fee adjustments, and Voucher cancellation guards.
+- [x] Printable A4 outputs implemented for **3-Copy Fee Challan** (Bank/College/Student Copy), **Student Financial Ledger**, and **Daily Cash Collection Summary**.
+- [x] `npm test` passes `tests/phase8-finance.test.ts` (concessions, overpayment guard, ledger running balance, daily cash & defaulters report, and `/finance` RBAC).
+
+---
+
+## 10. Phase 9 Test Checklist
+
+- [x] `/attendance` supports subject-wise student attendance batch marking, session lock/unlock protection, configurable threshold shortage alerts (`minAttendancePercentage`), daily staff attendance, and printable shortage reports.
+- [x] `/hr` supports tenant-scoped Employees directory (with service history timeline), Leave requests & approval/rejection workflows, and monthly Salary/Payroll registers (`draft -> approved -> paid`).
+- [x] `npm test` passes `tests/phase9-10-attendance-hr-portals.test.ts` (attendance locks, threshold shortage alerts, duplicate employee checks, leave & payroll guards, and `/attendance` + `/hr` RBAC).
+
+---
+
+## 11. Phase 10 Test Checklist
+
+- [x] `/dashboard` renders dedicated Role-Based Portals across all 10 ERP roles (`platform_super_admin`, `college_admin`, `principal`, `admission_officer`, `exam_controller`, `accountant`, `hod`, `teacher`, `student`, `librarian`) with multi-role tab switching (`hod + teacher`, `principal + college_admin`).
+- [x] `npm test` passes `tests/phase9-10-attendance-hr-portals.test.ts` verifying role portal metadata, teacher offering scoping, student self-service scoping, and cross-college isolation.
+
+---
+
+## 12. Phase 11 Test Checklist
+
+- [x] `/library` supports tenant-scoped book cataloging (duplicate accession guard), student/employee circulation, book returns with automatic overdue fine calculation (`PKR 20/day`), fine payment settlement, and student/teacher self-service view.
+- [x] `/reports` supports printable A4 reports across Admissions & Student Strength, Finance & Defaulters, Academics & Teacher Workload, Attendance Shortages, Library Summary, and Campus Notification broadcasting.
+- [x] `npm test` passes `tests/phase11-12-library-reports-hardening.test.ts` covering library, reports, and `/library` + `/reports` RBAC guards.
+
+---
+
+## 13. Phase 12 Test, Hardening & Deployment Checklist
+
+- [x] `next.config.ts` enforces HTTP security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) and `allowedDevOrigins` for embedded preview compatibility.
+- [x] `/api/health` reports service readiness and Supabase vs. local demo mode without exposing secrets.
+- [x] `tests/phase11-12-library-reports-hardening.test.ts` verifies zero `service_role` secret exposure in client components and full `ROUTE_REQUIRED_PERMISSIONS` coverage across all 13 protected ERP routes.
+- [x] `docs/deployment-onboarding-playbook.md` documents Supabase migration execution, `get_advisors` RLS checks, Vercel deployment (`quickcampus.online`), backup procedures, and new college onboarding.
+

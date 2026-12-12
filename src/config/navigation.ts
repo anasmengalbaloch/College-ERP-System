@@ -3,7 +3,7 @@ import type { ErpModuleKey } from "@/lib/permissions/rbac";
 export interface NavItem {
   label: string;
   href: string;
-  icon: "dashboard" | "colleges" | "college_setup" | "academics" | "students" | "database" | "users" | "profile" | "settings";
+  icon: "dashboard" | "colleges" | "college_setup" | "academics" | "exams" | "finance" | "attendance" | "hr" | "library" | "reports" | "students" | "database" | "users" | "profile" | "settings";
   description: string;
   requiredModule?: ErpModuleKey;
 }
@@ -42,6 +42,48 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
     icon: "academics",
     description: "Course catalog, study schemes, offerings, and teacher allocations",
     requiredModule: "academics",
+  },
+  {
+    label: "Exams & Results",
+    href: "/exams",
+    icon: "exams",
+    description: "Exam setup, marks verification, GPA/CGPA, Gazette, DMC, and Transcripts",
+    requiredModule: "results_transcripts",
+  },
+  {
+    label: "Finance & Fees",
+    href: "/finance",
+    icon: "finance",
+    description: "Fee structures, concessions, A4 challans, payments, and student ledgers",
+    requiredModule: "finance",
+  },
+  {
+    label: "Attendance",
+    href: "/attendance",
+    icon: "attendance",
+    description: "Subject-wise student attendance, shortage alerts, and staff attendance",
+    requiredModule: "attendance",
+  },
+  {
+    label: "HR & Payroll",
+    href: "/hr",
+    icon: "hr",
+    description: "Employees, leave approvals, salary registers, and service history",
+    requiredModule: "hr_payroll",
+  },
+  {
+    label: "Library",
+    href: "/library",
+    icon: "library",
+    description: "Book catalog, circulation, returns, overdue fines, and member history",
+    requiredModule: "library",
+  },
+  {
+    label: "Reports & Alerts",
+    href: "/reports",
+    icon: "reports",
+    description: "Printable A4 college reports, workload analytics, and campus notifications",
+    requiredModule: "reports",
   },
   {
     label: "Students & Admissions",

@@ -65,9 +65,10 @@ export interface PlatformAuditEvent {
 
 export interface PlatformNotification {
   id: string;
+  institutionId?: string | null;
   title: string;
   message: string;
-  category: "approval" | "system" | "security";
+  category: "approval" | "system" | "security" | "academic" | "finance" | "library";
   read: boolean;
   createdAt: string;
 }
