@@ -1,0 +1,23 @@
+# Quick Campus ERP — 12-Phase Development Roadmap
+
+- **Product:** Quick Campus (`quickcampus.online`)
+- **Rule:** Each phase completes implementation, automated verification, documentation updates, and a Git checkpoint before advancing.
+
+---
+
+## Phase Overview
+
+| Phase | Name | Primary Deliverables | Target Status |
+| :---: | :--- | :--- | :--- |
+| **1** | **Project Foundation & Super Admin UI** | Project blueprint (7 docs), Next.js + TS + Tailwind setup, Sidebar/Header layout, Login page, Super Admin Dashboard, Colleges List, College Profile, User Profile, Settings (with isolated mock data). | **Completed** |
+| **2** | **Database Foundation** | Reviewed SQL migration files in `supabase/migrations/` for all core multi-tenant tables, FKs, indexes, audit columns/triggers, and RLS helper functions. **Requires explicit user approval before applying to `jnqicrrbbjrxmacbaauq`.** | **Migrations Prepared (Awaiting DB Approval)** |
+| **3** | **Authentication & Security** | Supabase Auth (`@supabase/ssr`), login/logout/password reset, `profiles` + `user_roles`, RBAC middleware, server-side permission guards, and RLS isolation tests. | Planned |
+| **4** | **College Management (Live DB)** | Live Supabase CRUD for `institutions`, `institution_settings`, college approval/activation workflow, logo upload to Supabase Storage, departments, programs, academic sessions, semesters, sections. | Planned |
+| **5** | **Student Management & Admissions** | Online admission intake, student registration, Registration & Roll Number generator, previous academic records, transfer students & transferred credit tracking, student documents, lifecycle status history. | Planned |
+| **6** | **Academic Management** | BS & ADP degree programs, course catalog, credit hours, study schemes (session-wise curriculum), course offerings, teacher allocations, and timetable builder. | Planned |
+| **7** | **Examination & Results Engine** | Exam setup (Midterm, Final, Practical, Internal), configurable grading policies, marks entry, HOD/Controller verification & locking, GPA/CGPA engine (with transfer credit handling), Result Correction History, Gazette, DMC, and Official Transcripts. | Planned |
+| **8** | **Finance Management** | Fee heads & structures, scholarships/concessions, fee voucher (challan) generator & print view, payment collection, student ledger, daily cash report, outstanding dues. | Planned |
+| **9** | **Attendance & HR Management** | Subject-wise & daily student attendance, teacher/staff attendance, attendance shortage alerts, employee profiles, leave workflows, salary records, service history. | Planned |
+| **10** | **Role-Based Portals** | Tailored portals for Student, Teacher, Principal, Accountant, Examination Branch, Admission Branch, HOD, and Librarian with strict role scoping. | Planned |
+| **11** | **Reports, Library & Notifications** | Library catalog/issue/return/fines, in-app notifications, printable A4 PDF reports across admissions, strength, finance, attendance, and academics. | Planned |
+| **12** | **Testing, Hardening & Deployment** | End-to-end verification, security/RLS audit (`get_advisors`), backup documentation, Vercel deployment, custom domain (`quickcampus.online`), and onboarding playbook for new colleges. | Planned |
