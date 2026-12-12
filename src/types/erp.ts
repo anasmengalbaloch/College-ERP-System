@@ -37,6 +37,7 @@ export interface Institution {
   contactEmail: string;
   contactPhone: string;
   website?: string;
+  logoUrl?: string;
   status: InstitutionStatus;
   subscriptionTier: SubscriptionTier;
   supportedPrograms: DegreeLevel[];

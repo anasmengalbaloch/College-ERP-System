@@ -37,6 +37,36 @@ import {
   toSessionUser,
 } from "@/features/users/service";
 import type { LoginHistoryEntry, ManagedUser } from "@/features/users/types";
+import {
+  MOCK_ACADEMIC_SESSIONS,
+  MOCK_DEPARTMENTS,
+  MOCK_PROGRAMS,
+  MOCK_SECTIONS,
+  MOCK_SEMESTERS,
+} from "@/features/college-structure/mock-data";
+import type {
+  CreateAcademicSessionInput,
+  CreateDepartmentInput,
+  CreateProgramInput,
+  CreateSectionInput,
+  CreateSemesterInput,
+} from "@/features/college-structure/schemas";
+import {
+  createAcademicSessionRecord,
+  createDepartmentRecord,
+  createProgramRecord,
+  createSectionRecord,
+  createSemesterRecord,
+  transitionSemesterStatusRecord,
+} from "@/features/college-structure/service";
+import type {
+  AcademicSession,
+  ClassSection,
+  DegreeProgram,
+  Department,
+  Semester,
+  SemesterStatus,
+} from "@/features/college-structure/types";
 import { assertTenantPermission } from "@/lib/permissions/rbac";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getSupabaseEnvConfig } from "@/lib/supabase/config";
@@ -52,6 +82,11 @@ interface PersistedErpState {
   auditEvents: PlatformAuditEvent[];
   notifications: PlatformNotification[];
   platformSettings: PlatformSettings;
+  departments: Department[];
+  programs: DegreeProgram[];
+  academicSessions: AcademicSession[];
+  semesters: Semester[];
+  sections: ClassSection[];
 }
 
 interface ErpContextValue extends PersistedErpState {
@@ -63,6 +98,15 @@ interface ErpContextValue extends PersistedErpState {
   registerInstitution: (input: CreateInstitutionInput) => Institution;
   changeInstitutionStatus: (id: string, nextStatus: InstitutionStatus) => void;
   saveInstitutionSettings: (id: string, input: UpdateInstitutionSettingsInput) => void;
+  updateInstitutionLogo: (id: string, logoUrl: string) => void;
+  addDepartment: (input: CreateDepartmentInput) => Department;
+  toggleDepartmentActive: (id: string) => void;
+  addProgram: (input: CreateProgramInput) => DegreeProgram;
+  addAcademicSession: (input: CreateAcademicSessionInput) => AcademicSession;
+  setCurrentAcademicSession: (id: string) => void;
+  addSemester: (input: CreateSemesterInput) => Semester;
+  transitionSemesterStatus: (id: string, nextStatus: SemesterStatus) => void;
+  addSection: (input: CreateSectionInput) => ClassSection;
   registerUser: (input: CreateUserInput) => ManagedUser;
   toggleUserActive: (userId: string) => void;
   updateUserRoles: (userId: string, roles: UserRole[]) => void;
@@ -86,6 +130,11 @@ const DEFAULT_STATE: PersistedErpState = {
   auditEvents: MOCK_AUDIT_EVENTS,
   notifications: MOCK_NOTIFICATIONS,
   platformSettings: DEFAULT_PLATFORM_SETTINGS,
+  departments: MOCK_DEPARTMENTS,
+  programs: MOCK_PROGRAMS,
+  academicSessions: MOCK_ACADEMIC_SESSIONS,
+  semesters: MOCK_SEMESTERS,
+  sections: MOCK_SECTIONS,
 };
 
 const ErpContext = createContext<ErpContextValue | null>(null);
@@ -130,6 +179,11 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
             auditEvents: parsed.auditEvents ?? MOCK_AUDIT_EVENTS,
             notifications: parsed.notifications ?? MOCK_NOTIFICATIONS,
             platformSettings: parsed.platformSettings ?? DEFAULT_PLATFORM_SETTINGS,
+            departments: parsed.departments ?? MOCK_DEPARTMENTS,
+            programs: parsed.programs ?? MOCK_PROGRAMS,
+            academicSessions: parsed.academicSessions ?? MOCK_ACADEMIC_SESSIONS,
+            semesters: parsed.semesters ?? MOCK_SEMESTERS,
+            sections: parsed.sections ?? MOCK_SECTIONS,
           });
         }
       } catch {
@@ -567,6 +621,272 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const updateInstitutionLogo = (id: string, logoUrl: string) => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_settings",
+      action: "update",
+      targetInstitutionId: id,
+    });
+    const target = state.institutions.find((i) => i.id === id);
+    if (!target) return;
+    setState((prev) => ({
+      ...prev,
+      institutions: prev.institutions.map((i) =>
+        i.id === id ? { ...i, logoUrl, updatedAt: new Date().toISOString() } : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated College Logo",
+          "institution",
+          target.name,
+          "Uploaded new institutional branding logo.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addDepartment = (input: CreateDepartmentInput): Department => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createDepartmentRecord(input, state.departments);
+    setState((prev) => ({
+      ...prev,
+      departments: [created, ...prev.departments],
+      institutions: prev.institutions.map((i) =>
+        i.id === input.institutionId
+          ? { ...i, departmentsCount: i.departmentsCount + 1 }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Department",
+          "institution",
+          `${created.code} — ${created.name}`,
+          `Added department under ${created.facultyGroup}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const toggleDepartmentActive = (id: string) => {
+    const target = state.departments.find((d) => d.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      departments: prev.departments.map((d) =>
+        d.id === id ? { ...d, isActive: !d.isActive } : d,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          target.isActive ? "Deactivated Department" : "Activated Department",
+          "institution",
+          target.name,
+          `Department ${target.code} marked ${target.isActive ? "inactive" : "active"}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addProgram = (input: CreateProgramInput): DegreeProgram => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createProgramRecord(input, state.programs, state.departments);
+    setState((prev) => ({
+      ...prev,
+      programs: [created, ...prev.programs],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Degree Program",
+          "institution",
+          `${created.code} — ${created.name}`,
+          `${created.degreeLevel} (${created.totalSemesters} semesters, ${created.minCreditHours} credit hrs).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const addAcademicSession = (
+    input: CreateAcademicSessionInput,
+  ): AcademicSession => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createAcademicSessionRecord(input, state.academicSessions);
+    setState((prev) => ({
+      ...prev,
+      academicSessions: [
+        created,
+        ...prev.academicSessions.map((s) =>
+          created.isCurrent && s.institutionId === created.institutionId
+            ? { ...s, isCurrent: false }
+            : s,
+        ),
+      ],
+      institutions: created.isCurrent
+        ? prev.institutions.map((i) =>
+            i.id === created.institutionId
+              ? { ...i, activeSession: created.title }
+              : i,
+          )
+        : prev.institutions,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Academic Session",
+          "institution",
+          created.title,
+          `Session ${created.code} (${created.startDate} to ${created.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const setCurrentAcademicSession = (id: string) => {
+    const target = state.academicSessions.find((s) => s.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      academicSessions: prev.academicSessions.map((s) =>
+        s.institutionId === target.institutionId
+          ? { ...s, isCurrent: s.id === id }
+          : s,
+      ),
+      institutions: prev.institutions.map((i) =>
+        i.id === target.institutionId
+          ? { ...i, activeSession: target.title }
+          : i,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Set Active Academic Session",
+          "institution",
+          target.title,
+          `Switched active session to ${target.code}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addSemester = (input: CreateSemesterInput): Semester => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createSemesterRecord(input, state.academicSessions);
+    setState((prev) => ({
+      ...prev,
+      semesters: [created, ...prev.semesters],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Semester",
+          "institution",
+          created.title,
+          `Semester #${created.semesterNumber} (${created.startDate} to ${created.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const transitionSemesterStatus = (id: string, nextStatus: SemesterStatus) => {
+    const target = state.semesters.find((s) => s.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) =>
+        s.id === id ? transitionSemesterStatusRecord(s, nextStatus) : s,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Semester Status",
+          "institution",
+          target.title,
+          `Transitioned semester from ${target.status} to ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const addSection = (input: CreateSectionInput): ClassSection => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "create",
+      targetInstitutionId: input.institutionId,
+    });
+    const created = createSectionRecord(
+      input,
+      state.sections,
+      state.programs,
+      state.academicSessions,
+    );
+    setState((prev) => ({
+      ...prev,
+      sections: [created, ...prev.sections],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Created Class Section",
+          "institution",
+          `${created.name} (${created.shift})`,
+          `Added section with capacity ${created.capacity}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
   const resetDemoState = () => {
     setState(DEFAULT_STATE);
     try {
@@ -588,6 +908,15 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         registerInstitution,
         changeInstitutionStatus,
         saveInstitutionSettings,
+        updateInstitutionLogo,
+        addDepartment,
+        toggleDepartmentActive,
+        addProgram,
+        addAcademicSession,
+        setCurrentAcademicSession,
+        addSemester,
+        transitionSemesterStatus,
+        addSection,
         registerUser,
         toggleUserActive,
         updateUserRoles,

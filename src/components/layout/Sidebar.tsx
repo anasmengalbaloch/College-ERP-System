@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils/cn";
 const ICON_MAP: Record<NavItem["icon"], React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
   colleges: Building2,
+  college_setup: GraduationCap,
   users: Users,
   database: Database,
   profile: UserCircle,

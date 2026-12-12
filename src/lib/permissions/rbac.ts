@@ -132,6 +132,7 @@ export const ROUTE_REQUIRED_PERMISSIONS: Array<{
   label: string;
 }> = [
   { prefix: "/colleges", module: "platform_colleges", action: "read", label: "Colleges Management" },
+  { prefix: "/college-setup", module: "academics", action: "read", label: "College Structure Setup" },
   { prefix: "/database", module: "database_inspector", action: "read", label: "Database & RLS Inspector" },
   { prefix: "/users", module: "users_roles", action: "read", label: "Users & Role Management" },
   { prefix: "/settings", module: "system_settings", action: "read", label: "System Settings" },

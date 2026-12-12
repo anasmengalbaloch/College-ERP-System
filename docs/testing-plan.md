@@ -61,3 +61,11 @@
 - [x] Auth routes (`/login`, `/forgot-password`, `/reset-password`, `/auth/callback`) wire Supabase Auth (`signInWithPassword`, `resetPasswordForEmail`, `updateUser`, `exchangeCodeForSession`, `signOut`).
 - [x] 10-role RBAC permission matrix, multi-role union (`hod` + `teacher`), route guards (`canAccessRoute`), and server-side tenant guards (`assertTenantPermission`, `requireServerPermission`) pass all unit tests.
 - [x] Role assignment UI (`EditUserRolesModal` on `/users`) and 403 guard audit logging (`AppShell`) verified via `typecheck`, `lint`, `test`, and `build`.
+
+---
+
+## 5. Phase 4 Test Checklist
+
+- [x] `/college-setup` supports tenant-scoped CRUD for departments, degree programs (`BS`, `ADP`, `MS`, `OTHER`), academic sessions, semesters (`upcoming -> active -> frozen -> completed`), and class sections (`morning`, `evening`, `weekend`).
+- [x] `/colleges/[id]` supports institutional logo upload (`uploadCollegeLogo` via Supabase Storage or local demo Data URL) and branding preview.
+- [x] `npm test` passes `tests/phase4-college-structure.test.ts` (cross-tenant department isolation, duplicate code checks, semester transitions, and `/college-setup` RBAC).

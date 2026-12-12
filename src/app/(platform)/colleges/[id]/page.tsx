@@ -10,7 +10,9 @@ import {
   PauseCircle,
   PowerOff,
   Save,
+  Upload,
 } from "lucide-react";
+import { uploadCollegeLogo } from "@/features/institutions/supabase-repo";
 import {
   InstitutionStatusBadge,
   SubscriptionTierBadge,
@@ -235,9 +237,26 @@ export default function CollegeDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { institutions, changeInstitutionStatus, saveInstitutionSettings } = useErp();
-
+  const {
+    institutions,
+    changeInstitutionStatus,
+    saveInstitutionSettings,
+    updateInstitutionLogo,
+  } = useErp();
+  const [logoStatus, setLogoStatus] = useState<string | null>(null);
   const institution = institutions.find((item) => item.id === id);
+
+  const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !institution) return;
+    const res = await uploadCollegeLogo(institution.id, file);
+    if (!res.ok || !res.url) {
+      setLogoStatus(res.error ?? "Logo upload failed.");
+      return;
+    }
+    updateInstitutionLogo(institution.id, res.url);
+    setLogoStatus("Institutional logo updated.");
+  };
 
   if (!institution) {
     return (
@@ -285,6 +304,13 @@ export default function CollegeDetailPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/college-setup"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+          >
+            <Building2 className="h-4 w-4" />
+            Departments & Programs
+          </Link>
           {institution.status !== "active" && (
             <button
               type="button"
@@ -366,6 +392,44 @@ export default function CollegeDetailPage({
           </div>
         </div>
       )}
+
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+            {institution.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={institution.logoUrl}
+                alt={`${institution.name} logo`}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <Building2 className="h-7 w-7 text-slate-400" />
+            )}
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              College Logo & Branding
+            </h2>
+            <p className="text-xs text-slate-500">
+              Displayed on official DMC, Fee Challans, and college portal headers (PNG/JPG/SVG, max 2 MB).
+            </p>
+            {logoStatus && (
+              <p className="mt-1 text-xs font-medium text-teal-700">{logoStatus}</p>
+            )}
+          </div>
+        </div>
+        <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:self-center">
+          <Upload className="h-4 w-4 text-teal-600" />
+          Upload Logo
+          <input
+            type="file"
+            accept="image/*"
+            onChange={handleLogoChange}
+            className="hidden"
+          />
+        </label>
+      </div>
 
       <CollegeSettingsForm
         key={institution.id}

@@ -3,7 +3,7 @@ import type { ErpModuleKey } from "@/lib/permissions/rbac";
 export interface NavItem {
   label: string;
   href: string;
-  icon: "dashboard" | "colleges" | "database" | "users" | "profile" | "settings";
+  icon: "dashboard" | "colleges" | "college_setup" | "database" | "users" | "profile" | "settings";
   description: string;
   requiredModule?: ErpModuleKey;
 }
@@ -28,6 +28,13 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
     icon: "colleges",
     description: "Register, approve, configure, and monitor independent colleges",
     requiredModule: "platform_colleges",
+  },
+  {
+    label: "College Setup",
+    href: "/college-setup",
+    icon: "college_setup",
+    description: "Departments, degree programs, sessions, semesters, and sections",
+    requiredModule: "academics",
   },
   {
     label: "Users & Roles",
