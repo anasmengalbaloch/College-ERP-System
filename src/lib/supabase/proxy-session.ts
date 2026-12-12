@@ -1,19 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { getSupabaseEnvConfig } from "./config";
-
-const PUBLIC_PATHS = [
-  "/login",
-  "/forgot-password",
-  "/reset-password",
-  "/auth/callback",
-];
-
-export function isPublicAuthPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`),
-  );
-}
+import { getSupabaseEnvConfig, isPublicAuthPath } from "./config";
 
 export async function updateSupabaseSession(request: NextRequest) {
   const { url, anonKey, isConfigured } = getSupabaseEnvConfig();

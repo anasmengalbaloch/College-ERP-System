@@ -72,8 +72,7 @@ export function EditUserRolesModal({
       open={Boolean(targetUser)}
       onClose={onClose}
       title={`Edit Roles — ${targetUser.fullName}`}
-      description={`${targetUser.email} • ${targetUser.institutionName}`}
-      maxWidthClassName="max-w-lg"
+      subtitle={`${targetUser.email} • ${targetUser.institutionName}`}
     >
       <form onSubmit={handleSave} className="space-y-4">
         {error && (

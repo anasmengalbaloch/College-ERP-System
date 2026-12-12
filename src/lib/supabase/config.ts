@@ -19,3 +19,16 @@ export function getSupabaseEnvConfig(): SupabaseEnvConfig {
     isConfigured: !isPlaceholderUrl && !isPlaceholderKey,
   };
 }
+
+export const PUBLIC_AUTH_PATHS = [
+  "/login",
+  "/forgot-password",
+  "/reset-password",
+  "/auth/callback",
+] as const;
+
+export function isPublicAuthPath(pathname: string): boolean {
+  return PUBLIC_AUTH_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
+}

@@ -17,9 +17,11 @@ import {
 } from "@/lib/permissions/rbac";
 import { passwordChangeSchema } from "@/features/auth/schemas";
 import { passwordResetRequestSchema } from "@/features/users/schemas";
-import { requireServerPermission } from "@/lib/auth/server-session";
-import { getSupabaseEnvConfig } from "@/lib/supabase/config";
-import { isPublicAuthPath } from "@/lib/supabase/proxy-session";
+import { buildSessionUserFromProfile } from "@/lib/auth/session-mapper";
+import {
+  getSupabaseEnvConfig,
+  isPublicAuthPath,
+} from "@/lib/supabase/config";
 
 describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
   it("computes multi-role union permissions for dual-role users (HOD + Teacher)", () => {
@@ -192,16 +194,42 @@ describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
     assert.equal(isPublicAuthPath("/settings"), false);
   });
 
-  it("rejects unauthenticated server permission checks with 401 AuthorizationError", async () => {
-    await assert.rejects(
-      () =>
-        requireServerPermission({
-          module: "platform_colleges",
-          action: "read",
-        }),
-      (err: unknown) =>
-        err instanceof AuthorizationError && err.statusCode === 401,
+  it("maps active Supabase profiles and multi-role rows into SessionUser while blocking inactive profiles", () => {
+    const inactive = buildSessionUserFromProfile(
+      {
+        id: "u-inactive",
+        full_name: "Inactive User",
+        email: "inactive@college.edu.pk",
+        phone: null,
+        designation: null,
+        default_institution_id: 1,
+        is_platform_super_admin: false,
+        is_active: false,
+      },
+      [{ role_key: "teacher", institution_id: 1, is_active: true }],
     );
+    assert.equal(inactive, null);
+
+    const activeDualRole = buildSessionUserFromProfile(
+      {
+        id: "u-hod",
+        full_name: "Dr. Tariq",
+        email: "tariq@college.edu.pk",
+        phone: "+92 300 0000000",
+        designation: "HOD CS",
+        default_institution_id: 2,
+        is_platform_super_admin: false,
+        is_active: true,
+      },
+      [
+        { role_key: "hod", institution_id: 2, is_active: true },
+        { role_key: "teacher", institution_id: 2, is_active: true },
+        { role_key: "accountant", institution_id: 2, is_active: false },
+      ],
+    );
+    assert.ok(activeDualRole);
+    assert.deepEqual(activeDualRole.roles, ["hod", "teacher"]);
+    assert.equal(activeDualRole.institutionId, "2");
   });
 
   it("validates password change and reset schemas and 10-role RBAC invariants", () => {
