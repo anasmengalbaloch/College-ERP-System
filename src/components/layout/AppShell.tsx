@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
@@ -13,14 +13,37 @@ import { Header } from "./Header";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { hydrated, isAuthenticated, user } = useErp();
+  const { hydrated, isAuthenticated, user, recordAccessDenied } = useErp();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const lastDeniedRef = useRef<string | null>(null);
+
+  const access = canAccessRoute(user, pathname);
+  const activeRoles = getEffectiveRoles(user);
 
   useEffect(() => {
     if (hydrated && !isAuthenticated) {
       router.replace("/login");
     }
   }, [hydrated, isAuthenticated, router]);
+
+  useEffect(() => {
+    if (!hydrated || !isAuthenticated || access.allowed) {
+      lastDeniedRef.current = null;
+      return;
+    }
+    const deniedKey = `${user.id}:${pathname}`;
+    if (lastDeniedRef.current === deniedKey) return;
+    lastDeniedRef.current = deniedKey;
+    recordAccessDenied(pathname, access.requiredModule ?? "restricted_module");
+  }, [
+    hydrated,
+    isAuthenticated,
+    access.allowed,
+    access.requiredModule,
+    pathname,
+    user.id,
+    recordAccessDenied,
+  ]);
 
   if (!hydrated) {
     return (
@@ -38,9 +61,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) {
     return null;
   }
-
-  const access = canAccessRoute(user, pathname);
-  const activeRoles = getEffectiveRoles(user);
 
   return (
     <div className="flex min-h-screen bg-slate-50">

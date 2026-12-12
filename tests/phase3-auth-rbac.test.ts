@@ -13,8 +13,13 @@ import {
   canAccessRoute,
   getEffectiveRoles,
   hasModulePermission,
+  ROLE_PERMISSION_MATRIX,
 } from "@/lib/permissions/rbac";
+import { passwordChangeSchema } from "@/features/auth/schemas";
+import { passwordResetRequestSchema } from "@/features/users/schemas";
+import { requireServerPermission } from "@/lib/auth/server-session";
 import { getSupabaseEnvConfig } from "@/lib/supabase/config";
+import { isPublicAuthPath } from "@/lib/supabase/proxy-session";
 
 describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
   it("computes multi-role union permissions for dual-role users (HOD + Teacher)", () => {
@@ -174,5 +179,53 @@ describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
   it("reports Supabase SSR config safely as unconfigured when env placeholders are used", () => {
     const cfg = getSupabaseEnvConfig();
     assert.equal(cfg.isConfigured, false);
+  });
+
+  it("identifies public auth routes vs protected ERP routes in proxy-session", () => {
+    assert.equal(isPublicAuthPath("/login"), true);
+    assert.equal(isPublicAuthPath("/forgot-password"), true);
+    assert.equal(isPublicAuthPath("/reset-password"), true);
+    assert.equal(isPublicAuthPath("/auth/callback"), true);
+    assert.equal(isPublicAuthPath("/dashboard"), false);
+    assert.equal(isPublicAuthPath("/users"), false);
+    assert.equal(isPublicAuthPath("/colleges"), false);
+    assert.equal(isPublicAuthPath("/settings"), false);
+  });
+
+  it("rejects unauthenticated server permission checks with 401 AuthorizationError", async () => {
+    await assert.rejects(
+      () =>
+        requireServerPermission({
+          module: "platform_colleges",
+          action: "read",
+        }),
+      (err: unknown) =>
+        err instanceof AuthorizationError && err.statusCode === 401,
+    );
+  });
+
+  it("validates password change and reset schemas and 10-role RBAC invariants", () => {
+    const mismatch = passwordChangeSchema.safeParse({
+      currentPassword: "oldPassword1",
+      newPassword: "newPassword123",
+      confirmPassword: "differentPassword",
+    });
+    assert.equal(mismatch.success, false);
+
+    const validReset = passwordResetRequestSchema.safeParse({
+      email: "principal@quettahorizon.edu.pk",
+    });
+    assert.equal(validReset.success, true);
+
+    assert.equal(Object.keys(ROLE_PERMISSION_MATRIX).length, 10);
+    const studentGrants = Object.values(ROLE_PERMISSION_MATRIX.student);
+    assert.ok(
+      studentGrants.every(
+        (grant) =>
+          grant &&
+          grant.scope === "own" &&
+          grant.actions.every((action) => action === "read"),
+      ),
+    );
   });
 });

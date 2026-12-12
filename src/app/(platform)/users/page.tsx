@@ -16,7 +16,9 @@ import {
 import { ROLE_LABELS } from "@/config/navigation";
 import { useErp } from "@/features/platform/erp-context";
 import { CreateUserModal } from "@/features/users/components/CreateUserModal";
+import { EditUserRolesModal } from "@/features/users/components/EditUserRolesModal";
 import { filterManagedUsers } from "@/features/users/service";
+import type { ManagedUser } from "@/features/users/types";
 import {
   getEffectiveRoles,
   hasModulePermission,
@@ -56,10 +58,12 @@ export default function UsersPage() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
 
   const activeRoles = getEffectiveRoles(user);
   const isSuperAdmin = activeRoles.includes("platform_super_admin");
   const canManageUsers = hasModulePermission(user, "users_roles", "create");
+  const canUpdateRoles = hasModulePermission(user, "users_roles", "update");
 
   // Enforce strict tenant isolation in UI directory:
   // Non-super-admin users see ONLY accounts belonging to their own college.
@@ -251,6 +255,15 @@ export default function UsersPage() {
                               Test As User
                             </button>
                           )}
+                          {canUpdateRoles && account.id !== user.id && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingUser(account)}
+                              className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                            >
+                              Edit Roles
+                            </button>
+                          )}
                           {canManageUsers && account.id !== user.id && (
                             <button
                               type="button"
@@ -388,6 +401,11 @@ export default function UsersPage() {
       )}
 
       <CreateUserModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <EditUserRolesModal
+        key={editingUser?.id ?? "none"}
+        targetUser={editingUser}
+        onClose={() => setEditingUser(null)}
+      />
     </div>
   );
 }

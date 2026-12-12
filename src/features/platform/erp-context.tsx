@@ -38,6 +38,8 @@ import {
 } from "@/features/users/service";
 import type { LoginHistoryEntry, ManagedUser } from "@/features/users/types";
 import { assertTenantPermission } from "@/lib/permissions/rbac";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getSupabaseEnvConfig } from "@/lib/supabase/config";
 
 const STORAGE_KEY = "quick-campus-erp-phase3-v1";
 
@@ -272,6 +274,13 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    if (getSupabaseEnvConfig().isConfigured) {
+      try {
+        void createSupabaseBrowserClient().auth.signOut();
+      } catch {
+        // Ignore signOut errors if client is unavailable
+      }
+    }
     setState((prev) => ({
       ...prev,
       isAuthenticated: false,

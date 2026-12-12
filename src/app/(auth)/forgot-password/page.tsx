@@ -5,21 +5,44 @@ import Link from "next/link";
 import { ArrowLeft, CheckCircle2, GraduationCap, Mail } from "lucide-react";
 import { BRAND_CONFIG } from "@/config/navigation";
 import { passwordResetRequestSchema } from "@/features/users/schemas";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getSupabaseEnvConfig } from "@/lib/supabase/config";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = passwordResetRequestSchema.safeParse({ email });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Enter a valid email.");
       return;
     }
+
     setError(null);
-    setSentTo(parsed.data.email);
+    setSubmitting(true);
+    try {
+      const { isConfigured } = getSupabaseEnvConfig();
+      if (isConfigured) {
+        const supabase = createSupabaseBrowserClient();
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+          parsed.data.email,
+          {
+            redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+          },
+        );
+        if (resetError) {
+          setError(resetError.message);
+          return;
+        }
+      }
+      setSentTo(parsed.data.email);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -88,9 +111,10 @@ export default function ForgotPasswordPage() {
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
+                disabled={submitting}
+                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
               >
-                Send Password Reset Link
+                {submitting ? "Sending Reset Link..." : "Send Password Reset Link"}
               </button>
 
               <div className="pt-2 text-center">

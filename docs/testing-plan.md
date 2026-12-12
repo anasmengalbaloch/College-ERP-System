@@ -44,3 +44,20 @@
 - [x] `npm test` runs and passes unit tests for institution validation, status workflows, and KPI calculations.
 - [x] `npm run build` completes cleanly.
 - [x] All Phase 1 routes (`/login`, `/dashboard`, `/colleges`, `/colleges/[id]`, `/profile`, `/settings`) compile and render without runtime errors.
+
+---
+
+## 3. Phase 2 Test Checklist
+
+- [x] All 3 ordered SQL migration files in `supabase/migrations/` define 48 core multi-tenant tables.
+- [x] Every public table has Row-Level Security (`ENABLE ROW LEVEL SECURITY`) and `institution_id NOT NULL` on tenant-scoped tables.
+- [x] `npm test` passes `tests/phase2-migrations.test.ts` (schema invariants and cross-tenant RLS denial simulation).
+
+---
+
+## 4. Phase 3 Test Checklist
+
+- [x] `@supabase/ssr` client, server, and `proxy.ts` session helpers compile cleanly and handle local demo mode safely when env keys are not set.
+- [x] Auth routes (`/login`, `/forgot-password`, `/reset-password`, `/auth/callback`) wire Supabase Auth (`signInWithPassword`, `resetPasswordForEmail`, `updateUser`, `exchangeCodeForSession`, `signOut`).
+- [x] 10-role RBAC permission matrix, multi-role union (`hod` + `teacher`), route guards (`canAccessRoute`), and server-side tenant guards (`assertTenantPermission`, `requireServerPermission`) pass all unit tests.
+- [x] Role assignment UI (`EditUserRolesModal` on `/users`) and 403 guard audit logging (`AppShell`) verified via `typecheck`, `lint`, `test`, and `build`.

@@ -7,6 +7,16 @@ import { GraduationCap, Lock, Mail, ShieldCheck, UserCheck } from "lucide-react"
 import { BRAND_CONFIG, ROLE_LABELS } from "@/config/navigation";
 import { loginSchema } from "@/features/auth/schemas";
 import { useErp } from "@/features/platform/erp-context";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getSupabaseEnvConfig } from "@/lib/supabase/config";
+
+function getSafeRedirectTarget(): string {
+  if (typeof window === "undefined") return "/dashboard";
+  const target = new URLSearchParams(window.location.search).get("redirectTo");
+  return target && target.startsWith("/") && !target.startsWith("//")
+    ? target
+    : "/dashboard";
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,21 +25,41 @@ export default function LoginPage() {
   const [email, setEmail] = useState("superadmin@quickcampus.online");
   const [password, setPassword] = useState("QuickCampus@2026");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = loginSchema.safeParse({ email, password });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Please check your login details.");
       return;
     }
-    const result = login(parsed.data.email);
-    if (!result.ok) {
-      setError(result.error ?? "Unable to sign in.");
-      return;
+
+    setSubmitting(true);
+    try {
+      const { isConfigured } = getSupabaseEnvConfig();
+      if (isConfigured) {
+        const supabase = createSupabaseBrowserClient();
+        const { error: authError } = await supabase.auth.signInWithPassword({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (authError) {
+          setError(authError.message);
+          return;
+        }
+      }
+
+      const result = login(parsed.data.email);
+      if (!result.ok) {
+        setError(result.error ?? "Unable to sign in.");
+        return;
+      }
+      setError(null);
+      router.push(getSafeRedirectTarget());
+    } finally {
+      setSubmitting(false);
     }
-    setError(null);
-    router.push("/dashboard");
   };
 
   const handleQuickPersona = (userId: string) => {
@@ -39,7 +69,7 @@ export default function LoginPage() {
       return;
     }
     setError(null);
-    router.push("/dashboard");
+    router.push(getSafeRedirectTarget());
   };
 
   return (
@@ -129,9 +159,10 @@ export default function LoginPage() {
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700 focus:ring-2 focus:ring-teal-600/30 focus:outline-none"
+                disabled={submitting}
+                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700 focus:ring-2 focus:ring-teal-600/30 focus:outline-none disabled:opacity-60"
               >
-                Sign In to Workspace
+                {submitting ? "Signing In..." : "Sign In to Workspace"}
               </button>
             </form>
 
