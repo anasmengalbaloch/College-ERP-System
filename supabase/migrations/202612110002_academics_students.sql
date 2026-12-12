@@ -253,9 +253,11 @@ CREATE TABLE public.course_offerings (
   max_marks numeric(6,2) NOT NULL DEFAULT 100.00 CHECK (max_marks > 0),
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'completed', 'locked')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (institution_id, course_id, semester_id, COALESCE(section_id, 0))
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE UNIQUE INDEX course_offerings_unique_idx
+  ON public.course_offerings (institution_id, course_id, semester_id, COALESCE(section_id, 0));
 
 CREATE INDEX course_offerings_institution_semester_idx
   ON public.course_offerings (institution_id, semester_id);
