@@ -33,6 +33,7 @@ const MODULE_LABELS: Array<{ key: ErpModuleKey; label: string }> = [
   { key: "platform_colleges", label: "Colleges & Platform" },
   { key: "users_roles", label: "Users & Role Assignment" },
   { key: "academics", label: "Academics & Study Schemes" },
+  { key: "college_structure", label: "College Structure Setup" },
   { key: "admissions_students", label: "Admissions & Students" },
   { key: "examinations", label: "Exams & Marks Entry" },
   { key: "results_transcripts", label: "Results, DMC & Transcripts" },
@@ -170,18 +171,21 @@ export default function UsersPage() {
               />
             </div>
 
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as UserRole | "all")}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
-            >
-              <option value="all">All Roles</option>
-              {Object.entries(ROLE_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <label className="block text-[10px] font-semibold text-slate-600">
+              Role Filter
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value as UserRole | "all")}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
+              >
+                <option value="all">All Roles</option>
+                {Object.entries(ROLE_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

@@ -7,6 +7,7 @@ import {
   Calendar,
   CheckCircle2,
   Layers,
+  Pencil,
   Plus,
   Trash2,
   Users,
@@ -25,6 +26,7 @@ import { cn } from "@/lib/utils/cn";
 import type { DegreeLevel } from "@/types/erp";
 
 type SetupTab = "departments" | "programs" | "sessions" | "semesters" | "sections";
+type EditingRecord = { kind: SetupTab; id: string } | null;
 
 const SEMESTER_STATUS_BADGE: Record<SemesterStatus, string> = {
   upcoming: "bg-slate-100 text-slate-700",
@@ -43,13 +45,18 @@ export default function CollegeSetupPage() {
     semesters,
     sections,
     addDepartment,
+    updateDepartment,
     toggleDepartmentActive,
     addProgram,
+    updateProgram,
     addAcademicSession,
+    updateAcademicSession,
     setCurrentAcademicSession,
     addSemester,
+    updateSemester,
     transitionSemesterStatus,
     addSection,
+    updateSection,
     deleteDepartment,
     deleteProgram,
     deleteAcademicSession,
@@ -58,9 +65,9 @@ export default function CollegeSetupPage() {
   } = useErp();
 
   const isSuperAdmin = getEffectiveRoles(user).includes("platform_super_admin");
-  const canCreate = hasModulePermission(user, "academics", "create");
-  const canUpdate = hasModulePermission(user, "academics", "update");
-  const canDelete = hasModulePermission(user, "academics", "delete");
+  const canCreate = hasModulePermission(user, "college_structure", "create");
+  const canUpdate = hasModulePermission(user, "college_structure", "update");
+  const canDelete = hasModulePermission(user, "college_structure", "delete");
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
     user.institutionId ?? institutions[0]?.id ?? "inst-qgc-01",
@@ -88,6 +95,7 @@ export default function CollegeSetupPage() {
   );
 
   const [tab, setTab] = useState<SetupTab>("departments");
+  const [editing, setEditing] = useState<EditingRecord>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -131,6 +139,103 @@ export default function CollegeSetupPage() {
   );
   const [secCapacity, setSecCapacity] = useState("50");
 
+  const cancelEditing = () => {
+    if (editing?.kind === "departments") {
+      setDeptCode("");
+      setDeptName("");
+      setFacultyGroup("");
+    } else if (editing?.kind === "programs") {
+      setProgDeptId("");
+      setProgCode("");
+      setProgName("");
+      setDegreeLevel("BS");
+      setTotalSemesters("8");
+      setDurationYears("4");
+      setMinCreditHours("132");
+    } else if (editing?.kind === "sessions") {
+      setSessCode("");
+      setSessTitle("");
+      setSessStart("2027-02-01");
+      setSessEnd("2027-06-30");
+      setSessCurrent(false);
+    } else if (editing?.kind === "semesters") {
+      setSemSessionId("");
+      setSemProgramId("");
+      setSemNumber("1");
+      setSemTitle("");
+      setSemStart("2026-09-01");
+      setSemEnd("2027-01-31");
+    } else if (editing?.kind === "sections") {
+      setSecProgramId("");
+      setSecSessionId("");
+      setSecName("");
+      setSecShift("morning");
+      setSecCapacity("50");
+    }
+    setEditing(null);
+  };
+
+  const startEditingDepartment = (id: string) => {
+    const department = scopedDepartments.find((item) => item.id === id);
+    if (!department) return;
+    setEditing({ kind: "departments", id });
+    setDeptCode(department.code);
+    setDeptName(department.name);
+    setFacultyGroup(department.facultyGroup);
+    setFeedback(null);
+  };
+
+  const startEditingProgram = (id: string) => {
+    const program = scopedPrograms.find((item) => item.id === id);
+    if (!program) return;
+    setEditing({ kind: "programs", id });
+    setProgDeptId(program.departmentId);
+    setProgCode(program.code);
+    setProgName(program.name);
+    setDegreeLevel(program.degreeLevel);
+    setTotalSemesters(String(program.totalSemesters));
+    setDurationYears(String(program.durationYears));
+    setMinCreditHours(String(program.minCreditHours));
+    setFeedback(null);
+  };
+
+  const startEditingSession = (id: string) => {
+    const session = scopedSessions.find((item) => item.id === id);
+    if (!session) return;
+    setEditing({ kind: "sessions", id });
+    setSessCode(session.code);
+    setSessTitle(session.title);
+    setSessStart(session.startDate);
+    setSessEnd(session.endDate);
+    setSessCurrent(session.isCurrent);
+    setFeedback(null);
+  };
+
+  const startEditingSemester = (id: string) => {
+    const semester = scopedSemesters.find((item) => item.id === id);
+    if (!semester) return;
+    setEditing({ kind: "semesters", id });
+    setSemSessionId(semester.academicSessionId);
+    setSemProgramId(semester.programId ?? "all");
+    setSemNumber(String(semester.semesterNumber));
+    setSemTitle(semester.title);
+    setSemStart(semester.startDate);
+    setSemEnd(semester.endDate);
+    setFeedback(null);
+  };
+
+  const startEditingSection = (id: string) => {
+    const section = scopedSections.find((item) => item.id === id);
+    if (!section) return;
+    setEditing({ kind: "sections", id });
+    setSecProgramId(section.programId);
+    setSecSessionId(section.academicSessionId);
+    setSecName(section.name);
+    setSecShift(section.shift);
+    setSecCapacity(String(section.capacity));
+    setFeedback(null);
+  };
+
   const handleAddDepartment = (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = createDepartmentSchema.safeParse({
@@ -147,18 +252,22 @@ export default function CollegeSetupPage() {
       return;
     }
     try {
-      const created = addDepartment(parsed.data);
+      const created = editing?.kind === "departments"
+        ? updateDepartment(editing.id, parsed.data)
+        : addDepartment(parsed.data);
+      const wasEditing = editing?.kind === "departments";
+      if (wasEditing) setEditing(null);
       setDeptCode("");
       setDeptName("");
       setFacultyGroup("");
       setFeedback({
         type: "success",
-        text: `Department ${created.code} — ${created.name} created.`,
+        text: `Department ${created.code} — ${created.name} ${wasEditing ? "updated" : "created"}.`,
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to add department.",
+        text: err instanceof Error ? err.message : "Unable to save department.",
       });
     }
   };
@@ -183,17 +292,21 @@ export default function CollegeSetupPage() {
       return;
     }
     try {
-      const created = addProgram(parsed.data);
+      const created = editing?.kind === "programs"
+        ? updateProgram(editing.id, parsed.data)
+        : addProgram(parsed.data);
+      const wasEditing = editing?.kind === "programs";
+      if (wasEditing) setEditing(null);
       setProgCode("");
       setProgName("");
       setFeedback({
         type: "success",
-        text: `Degree program ${created.code} — ${created.name} added.`,
+        text: `Degree program ${created.code} — ${created.name} ${wasEditing ? "updated" : "added"}.`,
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to add program.",
+        text: err instanceof Error ? err.message : "Unable to save program.",
       });
     }
   };
@@ -216,18 +329,22 @@ export default function CollegeSetupPage() {
       return;
     }
     try {
-      const created = addAcademicSession(parsed.data);
+      const created = editing?.kind === "sessions"
+        ? updateAcademicSession(editing.id, parsed.data)
+        : addAcademicSession(parsed.data);
+      const wasEditing = editing?.kind === "sessions";
+      if (wasEditing) setEditing(null);
       setSessCode("");
       setSessTitle("");
       setSessCurrent(false);
       setFeedback({
         type: "success",
-        text: `Academic session ${created.title} created.`,
+        text: `Academic session ${created.title} ${wasEditing ? "updated" : "created"}.`,
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to add session.",
+        text: err instanceof Error ? err.message : "Unable to save session.",
       });
     }
   };
@@ -237,7 +354,10 @@ export default function CollegeSetupPage() {
     const parsed = createSemesterSchema.safeParse({
       institutionId: activeInstitutionId,
       academicSessionId: semSessionId || scopedSessions[0]?.id || "",
-      programId: semProgramId || scopedPrograms[0]?.id || null,
+      programId:
+        semProgramId === "all"
+          ? null
+          : semProgramId || scopedPrograms[0]?.id || null,
       semesterNumber: semNumber,
       title: semTitle,
       startDate: semStart,
@@ -251,16 +371,20 @@ export default function CollegeSetupPage() {
       return;
     }
     try {
-      const created = addSemester(parsed.data);
+      const created = editing?.kind === "semesters"
+        ? updateSemester(editing.id, parsed.data)
+        : addSemester(parsed.data);
+      const wasEditing = editing?.kind === "semesters";
+      if (wasEditing) setEditing(null);
       setSemTitle("");
       setFeedback({
         type: "success",
-        text: `Semester "${created.title}" added.`,
+        text: `Semester "${created.title}" ${wasEditing ? "updated" : "added"}.`,
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to add semester.",
+        text: err instanceof Error ? err.message : "Unable to save semester.",
       });
     }
   };
@@ -283,16 +407,20 @@ export default function CollegeSetupPage() {
       return;
     }
     try {
-      const created = addSection(parsed.data);
+      const created = editing?.kind === "sections"
+        ? updateSection(editing.id, parsed.data)
+        : addSection(parsed.data);
+      const wasEditing = editing?.kind === "sections";
+      if (wasEditing) setEditing(null);
       setSecName("");
       setFeedback({
         type: "success",
-        text: `Section "${created.name}" (${created.shift}) added.`,
+        text: `Section "${created.name}" (${created.shift}) ${wasEditing ? "updated" : "added"}.`,
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to add section.",
+        text: err instanceof Error ? err.message : "Unable to save section.",
       });
     }
   };
@@ -322,6 +450,7 @@ export default function CollegeSetupPage() {
             <select
               value={activeInstitutionId}
               onChange={(e) => {
+                cancelEditing();
                 setSelectedInstitutionId(e.target.value);
                 setFeedback(null);
               }}
@@ -386,6 +515,7 @@ export default function CollegeSetupPage() {
               key={item.key}
               type="button"
               onClick={() => {
+                if (editing && editing.kind !== item.key) cancelEditing();
                 setTab(item.key);
                 setFeedback(null);
               }}
@@ -405,13 +535,13 @@ export default function CollegeSetupPage() {
 
       {tab === "departments" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editing?.kind === "departments")) && (
             <form
               onSubmit={handleAddDepartment}
               className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Add Department
+                {editing?.kind === "departments" ? "Edit Department" : "Add Department"}
               </h2>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -449,20 +579,39 @@ export default function CollegeSetupPage() {
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
                 />
               </div>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" />
-                Create Department
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editing?.kind === "departments" ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editing?.kind === "departments"
+                    ? "Save Department"
+                    : "Create Department"}
+                </button>
+                {editing?.kind === "departments" && (
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editing?.kind === "departments")
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -472,7 +621,9 @@ export default function CollegeSetupPage() {
                   <th className="px-5 py-3">Department</th>
                   <th className="px-5 py-3">Faculty Group</th>
                   <th className="px-5 py-3">Status</th>
-                  {canUpdate && <th className="px-5 py-3 text-right">Action</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -505,6 +656,17 @@ export default function CollegeSetupPage() {
                           {canUpdate && (
                             <button
                               type="button"
+                              onClick={() => startEditingDepartment(dept.id)}
+                              className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                              title="Edit Department"
+                              aria-label={`Edit ${dept.name}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {canUpdate && (
+                            <button
+                              type="button"
                               onClick={() => toggleDepartmentActive(dept.id)}
                               className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
                             >
@@ -517,6 +679,7 @@ export default function CollegeSetupPage() {
                               onClick={() => deleteDepartment(dept.id)}
                               className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
                               title="Delete Department"
+                              aria-label={`Delete ${dept.name}`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -534,13 +697,13 @@ export default function CollegeSetupPage() {
 
       {tab === "programs" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editing?.kind === "programs")) && (
             <form
               onSubmit={handleAddProgram}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Add Degree Program
+                {editing?.kind === "programs" ? "Edit Degree Program" : "Add Degree Program"}
               </h2>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -637,20 +800,37 @@ export default function CollegeSetupPage() {
                   />
                 </div>
               </div>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" />
-                Create Program
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editing?.kind === "programs" ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editing?.kind === "programs" ? "Save Program" : "Create Program"}
+                </button>
+                {editing?.kind === "programs" && (
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editing?.kind === "programs")
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -660,7 +840,9 @@ export default function CollegeSetupPage() {
                   <th className="px-5 py-3">Program</th>
                   <th className="px-5 py-3">Level</th>
                   <th className="px-5 py-3">Structure</th>
-                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -690,16 +872,32 @@ export default function CollegeSetupPage() {
                         {prog.totalSemesters} Semesters • {prog.durationYears} Yrs
                         • {prog.minCreditHours} Cr.Hrs
                       </td>
-                      {canDelete && (
+                      {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteProgram(prog.id)}
-                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
-                            title="Delete Program"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex justify-end gap-2">
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingProgram(prog.id)}
+                                className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                                title="Edit Program"
+                                aria-label={`Edit ${prog.name}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteProgram(prog.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Program"
+                                aria-label={`Delete ${prog.name}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -713,13 +911,15 @@ export default function CollegeSetupPage() {
 
       {tab === "sessions" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editing?.kind === "sessions")) && (
             <form
               onSubmit={handleAddSession}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Add Academic Session
+                {editing?.kind === "sessions"
+                  ? "Edit Academic Session"
+                  : "Add Academic Session"}
               </h2>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -778,20 +978,37 @@ export default function CollegeSetupPage() {
                 />
                 Set as active current session
               </label>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" />
-                Create Session
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editing?.kind === "sessions" ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editing?.kind === "sessions" ? "Save Session" : "Create Session"}
+                </button>
+                {editing?.kind === "sessions" && (
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editing?.kind === "sessions")
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -833,12 +1050,24 @@ export default function CollegeSetupPage() {
                             </button>
                           )
                         )}
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            onClick={() => startEditingSession(sess.id)}
+                            className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                            title="Edit Session"
+                            aria-label={`Edit ${sess.title}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         {canDelete && (
                           <button
                             type="button"
                             onClick={() => deleteAcademicSession(sess.id)}
                             className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
                             title="Delete Session"
+                            aria-label={`Delete ${sess.title}`}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -855,13 +1084,13 @@ export default function CollegeSetupPage() {
 
       {tab === "semesters" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editing?.kind === "semesters")) && (
             <form
               onSubmit={handleAddSemester}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Add Semester
+                {editing?.kind === "semesters" ? "Edit Semester" : "Add Semester"}
               </h2>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -884,10 +1113,15 @@ export default function CollegeSetupPage() {
                   Degree Program
                 </label>
                 <select
-                  value={semProgramId || scopedPrograms[0]?.id || ""}
+                  value={
+                    semProgramId === "all"
+                      ? "all"
+                      : semProgramId || scopedPrograms[0]?.id || ""
+                  }
                   onChange={(e) => setSemProgramId(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
                 >
+                  <option value="all">All Programs</option>
                   {scopedPrograms.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.code} — {p.name}
@@ -946,20 +1180,37 @@ export default function CollegeSetupPage() {
                   />
                 </div>
               </div>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" />
-                Create Semester
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editing?.kind === "semesters" ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editing?.kind === "semesters" ? "Save Semester" : "Create Semester"}
+                </button>
+                {editing?.kind === "semesters" && (
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editing?.kind === "semesters")
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -968,7 +1219,9 @@ export default function CollegeSetupPage() {
                   <th className="px-5 py-3">Semester</th>
                   <th className="px-5 py-3">Program</th>
                   <th className="px-5 py-3">Status</th>
-                  {canUpdate && <th className="px-5 py-3 text-right">Lifecycle</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1001,6 +1254,17 @@ export default function CollegeSetupPage() {
                         <td className="px-5 py-3.5 text-right">
                           <div className="flex items-center justify-end gap-2">
                             {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingSemester(sem.id)}
+                                className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                                title="Edit Semester"
+                                aria-label={`Edit ${sem.title}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canUpdate && (
                               <select
                                 value={sem.status}
                                 onChange={(e) =>
@@ -1023,6 +1287,7 @@ export default function CollegeSetupPage() {
                                 onClick={() => deleteSemester(sem.id)}
                                 className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
                                 title="Delete Semester"
+                                aria-label={`Delete ${sem.title}`}
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -1041,13 +1306,13 @@ export default function CollegeSetupPage() {
 
       {tab === "sections" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editing?.kind === "sections")) && (
             <form
               onSubmit={handleAddSection}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Add Class Section
+                {editing?.kind === "sections" ? "Edit Class Section" : "Add Class Section"}
               </h2>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
@@ -1124,20 +1389,37 @@ export default function CollegeSetupPage() {
                   />
                 </div>
               </div>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" />
-                Create Section
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editing?.kind === "sections" ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editing?.kind === "sections" ? "Save Section" : "Create Section"}
+                </button>
+                {editing?.kind === "sections" && (
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editing?.kind === "sections")
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -1147,7 +1429,9 @@ export default function CollegeSetupPage() {
                   <th className="px-5 py-3">Program</th>
                   <th className="px-5 py-3">Shift</th>
                   <th className="px-5 py-3">Capacity</th>
-                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1175,16 +1459,32 @@ export default function CollegeSetupPage() {
                       <td className="px-5 py-3.5 text-xs font-semibold text-slate-800">
                         {sec.capacity} seats
                       </td>
-                      {canDelete && (
+                      {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteSection(sec.id)}
-                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
-                            title="Delete Section"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex justify-end gap-2">
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingSection(sec.id)}
+                                className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                                title="Edit Section"
+                                aria-label={`Edit ${sec.name}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteSection(sec.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Section"
+                                aria-label={`Delete ${sec.name}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>

@@ -2,6 +2,7 @@ import type { Course, CourseOffering } from "@/features/academics/types";
 import type { DegreeProgram, Department } from "@/features/college-structure/types";
 import type { StudentRecord } from "@/features/students/types";
 import type { Institution } from "@/types/erp";
+import { assertValidIdentityNumber } from "@/lib/pakistan-identity";
 import type {
   CreateEmployeeInput,
   CreateSalaryRecordInput,
@@ -105,6 +106,18 @@ export function toggleAttendanceSessionLock(params: {
       ? { ...r, isLocked: locked, updatedAt: new Date().toISOString() }
       : r,
   );
+}
+
+export function deleteAttendanceRecord(
+  recordId: string,
+  records: AttendanceRecord[],
+): AttendanceRecord[] {
+  const record = records.find((item) => item.id === recordId);
+  if (!record) return records;
+  if (record.isLocked) {
+    throw new Error("Locked attendance cannot be deleted. Unlock it first.");
+  }
+  return records.filter((item) => item.id !== recordId);
 }
 
 export function markEmployeeAttendanceRecord(params: {
@@ -253,6 +266,7 @@ export function createEmployeeRecord(params: {
   actorName: string;
 }): { employee: EmployeeRecord; historyEntry: EmployeeServiceHistoryEntry } {
   const { input, existingEmployees, departments, actorName } = params;
+  assertValidIdentityNumber(input.identityCountry, input.cnic);
 
   const duplicateCode = existingEmployees.some(
     (e) =>
@@ -279,6 +293,7 @@ export function createEmployeeRecord(params: {
     employeeCode: input.employeeCode.trim().toUpperCase(),
     fullName: input.fullName.trim(),
     cnic: input.cnic.trim(),
+    identityCountry: input.identityCountry,
     email: input.email.trim().toLowerCase(),
     phone: input.phone.trim(),
     designation: input.designation.trim(),
@@ -306,6 +321,88 @@ export function createEmployeeRecord(params: {
   };
 
   return { employee, historyEntry };
+}
+
+export function updateEmployeeRecord(params: {
+  employee: EmployeeRecord;
+  input: CreateEmployeeInput;
+  existingEmployees: EmployeeRecord[];
+  departments: Department[];
+}): EmployeeRecord {
+  const { employee, input, existingEmployees, departments } = params;
+  assertValidIdentityNumber(input.identityCountry, input.cnic);
+  if (input.institutionId !== employee.institutionId) {
+    throw new Error("Employee cannot be moved to another college.");
+  }
+
+  const duplicateCode = existingEmployees.some(
+    (existing) =>
+      existing.id !== employee.id &&
+      existing.institutionId === input.institutionId &&
+      existing.employeeCode.toLowerCase() ===
+        input.employeeCode.trim().toLowerCase(),
+  );
+  if (duplicateCode) {
+    throw new Error(
+      `Employee code "${input.employeeCode}" already exists in this college.`,
+    );
+  }
+
+  if (input.departmentId) {
+    const department = departments.find((item) => item.id === input.departmentId);
+    if (!department || department.institutionId !== input.institutionId) {
+      throw new Error("Selected department does not belong to this college.");
+    }
+  }
+
+  return {
+    ...employee,
+    departmentId: input.departmentId || null,
+    employeeCode: input.employeeCode.trim().toUpperCase(),
+    fullName: input.fullName.trim(),
+    cnic: input.cnic.trim(),
+    identityCountry: input.identityCountry,
+    email: input.email.trim().toLowerCase(),
+    phone: input.phone.trim(),
+    designation: input.designation.trim(),
+    employeeType: input.employeeType,
+    qualification: input.qualification.trim(),
+    specialization: input.specialization?.trim() || null,
+    isVisiting: input.isVisiting,
+    experienceYears: input.experienceYears,
+    joiningDate: input.joiningDate,
+    baseSalaryPkr: input.baseSalaryPkr,
+  };
+}
+
+export function deleteEmployeeRecord(params: {
+  employeeId: string;
+  employees: EmployeeRecord[];
+  attendanceRecords: AttendanceRecord[];
+  leaveRequests: LeaveRequest[];
+  salaryRecords: SalaryRecord[];
+}): EmployeeRecord[] {
+  const { employeeId, employees, attendanceRecords, leaveRequests, salaryRecords } =
+    params;
+  const employee = employees.find((item) => item.id === employeeId);
+  if (!employee) return employees;
+
+  const hasAttendance = attendanceRecords.some(
+    (record) => record.employeeId === employeeId,
+  );
+  const hasLeaveRequests = leaveRequests.some(
+    (request) => request.employeeId === employeeId,
+  );
+  const hasPayroll = salaryRecords.some(
+    (record) => record.employeeId === employeeId,
+  );
+  if (hasAttendance || hasLeaveRequests || hasPayroll) {
+    throw new Error(
+      "Cannot delete an employee with attendance, leave, or payroll records. Update their employment status instead.",
+    );
+  }
+
+  return employees.filter((item) => item.id !== employeeId);
 }
 
 export function transitionEmployeeStatusRecord(params: {

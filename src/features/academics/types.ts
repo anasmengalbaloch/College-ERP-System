@@ -38,7 +38,8 @@ export interface CourseAllocation {
   id: string;
   institutionId: string;
   courseOfferingId: string;
-  teacherUserId: string;
+  teacherUserId: string | null;
+  teacherEmployeeId?: string | null;
   isPrimary: boolean;
 }
 

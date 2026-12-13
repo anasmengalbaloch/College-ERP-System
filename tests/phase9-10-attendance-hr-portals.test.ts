@@ -17,10 +17,13 @@ import {
   computeInclusiveDays,
   createEmployeeRecord,
   createSalaryRecord,
+  deleteAttendanceRecord,
+  deleteEmployeeRecord,
   markStudentAttendanceBatch,
   reviewLeaveRequestRecord,
   submitLeaveRequestRecord,
   toggleAttendanceSessionLock,
+  updateEmployeeRecord,
   transitionEmployeeStatusRecord,
   transitionSalaryStatusRecord,
 } from "@/features/attendance-hr/service";
@@ -46,7 +49,10 @@ import {
   MOCK_ADMISSION_APPLICATIONS,
   MOCK_STUDENTS,
 } from "@/features/students/mock-data";
-import { canAccessRoute } from "@/lib/permissions/rbac";
+import {
+  canAccessRoute,
+  hasModulePermission,
+} from "@/lib/permissions/rbac";
 import type { SessionUser, UserRole } from "@/types/erp";
 
 describe("Phase 9 — Attendance & HR Management", () => {
@@ -122,6 +128,24 @@ describe("Phase 9 — Attendance & HR Management", () => {
     );
   });
 
+  it("deletes unlocked attendance records while preserving locked and source records", () => {
+    const updated = deleteAttendanceRecord("att-3", MOCK_ATTENDANCE_RECORDS);
+
+    assert.equal(updated.some((record) => record.id === "att-3"), false);
+    assert.equal(
+      MOCK_ATTENDANCE_RECORDS.some((record) => record.id === "att-3"),
+      true,
+    );
+    assert.throws(
+      () => deleteAttendanceRecord("att-1", MOCK_ATTENDANCE_RECORDS),
+      /Locked attendance cannot be deleted/,
+    );
+    assert.equal(
+      deleteAttendanceRecord("missing", MOCK_ATTENDANCE_RECORDS),
+      MOCK_ATTENDANCE_RECORDS,
+    );
+  });
+
   it("computes student attendance percentages and shortage alerts against configurable threshold", () => {
     const defaultSummaries = buildStudentAttendanceSummaries({
       institution: qgc,
@@ -166,6 +190,7 @@ describe("Phase 9 — Attendance & HR Management", () => {
           departmentId: "dept-qgc-cs",
           employeeCode: "QGC-FAC-001",
           fullName: "Duplicate Faculty",
+          identityCountry: "PK",
           cnic: "54400-1111111-1",
           email: "dup@quettahorizon.edu.pk",
           phone: "+92 300 1112233",
@@ -190,6 +215,7 @@ describe("Phase 9 — Attendance & HR Management", () => {
         departmentId: "dept-qgc-cs",
         employeeCode: "QGC-FAC-099",
         fullName: "Nadia Tareen",
+        identityCountry: "PK",
         cnic: "54400-9911223-4",
         email: "nadia.tareen@quettahorizon.edu.pk",
         phone: "+92 333 9988112",
@@ -209,6 +235,42 @@ describe("Phase 9 — Attendance & HR Management", () => {
 
     assert.equal(created.employee.status, "active");
     assert.equal(created.historyEntry.newStatus, "active");
+
+    const updatedEmployee = updateEmployeeRecord({
+      employee: created.employee,
+      input: {
+        ...created.employee,
+        identityCountry: created.employee.identityCountry ?? "PK",
+        fullName: "Nadia Tareen Updated",
+      },
+      existingEmployees: [...MOCK_EMPLOYEES, created.employee],
+      departments: MOCK_DEPARTMENTS,
+    });
+    assert.equal(updatedEmployee.fullName, "Nadia Tareen Updated");
+    assert.equal(updatedEmployee.id, created.employee.id);
+
+    const deletedEmployees = deleteEmployeeRecord({
+      employeeId: created.employee.id,
+      employees: [...MOCK_EMPLOYEES, created.employee],
+      attendanceRecords: MOCK_ATTENDANCE_RECORDS,
+      leaveRequests: MOCK_LEAVE_REQUESTS,
+      salaryRecords: MOCK_SALARY_RECORDS,
+    });
+    assert.equal(
+      deletedEmployees.some((employee) => employee.id === created.employee.id),
+      false,
+    );
+    assert.throws(
+      () =>
+        deleteEmployeeRecord({
+          employeeId: "emp-qgc-01",
+          employees: MOCK_EMPLOYEES,
+          attendanceRecords: MOCK_ATTENDANCE_RECORDS,
+          leaveRequests: MOCK_LEAVE_REQUESTS,
+          salaryRecords: MOCK_SALARY_RECORDS,
+        }),
+      /Cannot delete an employee with attendance, leave, or payroll records/,
+    );
 
     const onLeave = transitionEmployeeStatusRecord({
       employee: created.employee,
@@ -293,6 +355,20 @@ describe("Phase 9 — Attendance & HR Management", () => {
   });
 
   it("enforces /attendance and /hr RBAC route permissions across roles", () => {
+    for (const role of ["platform_super_admin", "college_admin"] as const) {
+      for (const action of ["create", "read", "update", "delete"] as const) {
+        assert.equal(hasModulePermission({ role }, "attendance", action), true);
+        assert.equal(hasModulePermission({ role }, "hr_payroll", action), true);
+      }
+    }
+    assert.equal(
+      hasModulePermission({ role: "principal" }, "hr_payroll", "create"),
+      false,
+    );
+    assert.equal(hasModulePermission({ role: "teacher" }, "attendance", "create"), true);
+    assert.equal(hasModulePermission({ role: "teacher" }, "attendance", "update"), true);
+    assert.equal(hasModulePermission({ role: "teacher" }, "attendance", "delete"), false);
+
     assert.equal(
       canAccessRoute({ role: "student", roles: ["student"] }, "/attendance").allowed,
       true,

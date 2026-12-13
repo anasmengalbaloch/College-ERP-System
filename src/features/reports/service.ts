@@ -118,16 +118,31 @@ export function buildTeacherWorkloadReport(params: {
   );
   const grouped = new Map<string, CourseAllocation[]>();
   for (const alloc of scopedAllocations) {
-    const list = grouped.get(alloc.teacherUserId) ?? [];
+    const teacherKey = alloc.teacherUserId
+      ? alloc.teacherUserId
+      : alloc.teacherEmployeeId
+        ? `employee:${alloc.teacherEmployeeId}`
+        : null;
+    if (!teacherKey) continue;
+    const list = grouped.get(teacherKey) ?? [];
     list.push(alloc);
-    grouped.set(alloc.teacherUserId, list);
+    grouped.set(teacherKey, list);
   }
 
   const rows: TeacherWorkloadRow[] = [];
 
-  for (const [teacherUserId, allocs] of grouped.entries()) {
+  for (const [teacherKey, allocs] of grouped.entries()) {
+    const teacherUserId = teacherKey;
+    const employeeId = teacherKey.startsWith("employee:")
+      ? teacherKey.slice("employee:".length)
+      : null;
+    const linkedUserId = employeeId
+      ? null
+      : teacherKey;
     const user = users.find((u) => u.id === teacherUserId);
-    const emp = employees.find((e) => e.userId === teacherUserId);
+    const emp = employees.find(
+      (e) => e.id === employeeId || (linkedUserId !== null && e.userId === linkedUserId),
+    );
     const uniqueOfferingIds = Array.from(new Set(allocs.map((a) => a.courseOfferingId)));
 
     let totalCreditHours = 0;

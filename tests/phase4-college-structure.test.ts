@@ -5,6 +5,7 @@ import {
   MOCK_DEPARTMENTS,
   MOCK_PROGRAMS,
   MOCK_SECTIONS,
+  MOCK_SEMESTERS,
 } from "@/features/college-structure/mock-data";
 import {
   createAcademicSessionSchema,
@@ -18,6 +19,11 @@ import {
   createSectionRecord,
   createSemesterRecord,
   transitionSemesterStatusRecord,
+  updateAcademicSessionRecord,
+  updateDepartmentRecord,
+  updateProgramRecord,
+  updateSectionRecord,
+  updateSemesterRecord,
 } from "@/features/college-structure/service";
 import { canAccessRoute } from "@/lib/permissions/rbac";
 
@@ -144,6 +150,100 @@ describe("Phase 4 — College Structure, Programs, Sessions & Tenant Isolation",
       MOCK_ACADEMIC_SESSIONS,
     );
     assert.equal(section.shift, "weekend");
+  });
+
+  it("updates every college setup record while preserving identity and validating duplicates", () => {
+    const department = updateDepartmentRecord(
+      "dept-qgc-cs",
+      {
+        institutionId: "inst-qgc-01",
+        code: "CS",
+        name: "Computing and IT",
+        facultyGroup: "Faculty of Computing",
+      },
+      MOCK_DEPARTMENTS,
+    );
+    assert.equal(department.id, "dept-qgc-cs");
+    assert.equal(department.name, "Computing and IT");
+    assert.throws(() =>
+      updateDepartmentRecord(
+        "dept-qgc-cs",
+        {
+          institutionId: "inst-qgc-01",
+          code: "URDU",
+          name: "Computing and IT",
+          facultyGroup: "Faculty of Computing",
+        },
+        MOCK_DEPARTMENTS,
+      ),
+    );
+
+    const program = updateProgramRecord(
+      "prog-qgc-bscs",
+      {
+        institutionId: "inst-qgc-01",
+        departmentId: "dept-qgc-ur",
+        code: "BS-CS",
+        name: "BS Computing",
+        degreeLevel: "BS",
+        totalSemesters: 8,
+        durationYears: 4,
+        minCreditHours: 132,
+      },
+      MOCK_PROGRAMS,
+      MOCK_DEPARTMENTS,
+    );
+    assert.equal(program.departmentId, "dept-qgc-ur");
+    assert.equal(program.name, "BS Computing");
+
+    const session = updateAcademicSessionRecord(
+      "sess-qgc-f26",
+      {
+        institutionId: "inst-qgc-01",
+        code: "FALL-2026",
+        title: "Fall 2026 Updated",
+        startDate: "2026-09-01",
+        endDate: "2027-01-31",
+        isCurrent: true,
+      },
+      MOCK_ACADEMIC_SESSIONS,
+    );
+    assert.equal(session.title, "Fall 2026 Updated");
+
+    const semester = updateSemesterRecord(
+      "sem-qgc-1",
+      {
+        institutionId: "inst-qgc-01",
+        academicSessionId: "sess-qgc-s26",
+        programId: "prog-qgc-bscs",
+        semesterNumber: 2,
+        title: "Semester 2",
+        startDate: "2026-02-01",
+        endDate: "2026-06-30",
+      },
+      MOCK_SEMESTERS,
+      MOCK_ACADEMIC_SESSIONS,
+      MOCK_PROGRAMS,
+    );
+    assert.equal(semester.title, "Semester 2");
+    assert.equal(semester.status, "active");
+
+    const section = updateSectionRecord(
+      "sec-qgc-cs-a",
+      {
+        institutionId: "inst-qgc-01",
+        programId: "prog-qgc-bscs",
+        academicSessionId: "sess-qgc-f26",
+        name: "Section A Updated",
+        shift: "evening",
+        capacity: 55,
+      },
+      MOCK_SECTIONS,
+      MOCK_PROGRAMS,
+      MOCK_ACADEMIC_SESSIONS,
+    );
+    assert.equal(section.name, "Section A Updated");
+    assert.equal(section.capacity, 55);
   });
 
   it("enforces /college-setup route access via RBAC", () => {

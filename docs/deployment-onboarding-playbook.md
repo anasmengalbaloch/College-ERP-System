@@ -42,6 +42,7 @@ When ready to attach live PostgreSQL (`jnqicrrbbjrxmacbaauq`):
 
 1. Connect GitHub repository `anasmengalbaloch/College-ERP-System` to Vercel.
 2. Configure Environment Variables in Vercel Project Settings (Production & Preview):
+   - `NEXT_PUBLIC_DATA_MODE=live` (explicitly opt in to live Supabase mode)
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `NEXT_PUBLIC_APP_URL=https://quickcampus.online`

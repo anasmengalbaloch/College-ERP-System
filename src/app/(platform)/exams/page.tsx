@@ -10,22 +10,28 @@ import {
   FileText,
   History,
   Lock,
+  Pencil,
   Plus,
   Printer,
   Scale,
   ShieldAlert,
+  Trash2,
+  X,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import {
   createAssessmentSchema,
   createExaminationSchema,
   resultCorrectionSchema,
+  updateAssessmentSchema,
+  updateExaminationSchema,
   updateGradingPolicySchema,
   upsertMarkEntrySchema,
 } from "@/features/exams/schemas";
 import {
   buildSemesterGazette,
   buildStudentTranscript,
+  getAssessmentPresets,
 } from "@/features/exams/service";
 import type {
   AssessmentComponentType,
@@ -58,12 +64,19 @@ export default function ExamsPage() {
     results,
     resultCorrections,
     addExamination,
+    updateExamination,
+    deleteExamination,
     transitionExaminationStatus,
     addAssessment,
+    addAssessments,
+    updateAssessment,
+    deleteAssessment,
     saveMarkEntry,
+    deleteMarkEntry,
     transitionMarkVerification,
     compileResultsForExam,
     transitionExamResultsStatus,
+    deleteCompiledResult,
     applyResultCorrection,
     updateGradingPolicy,
   } = useErp();
@@ -84,6 +97,7 @@ export default function ExamsPage() {
     );
 
   const canCreateExam = hasModulePermission(user, "examinations", "create");
+  const canDeleteExam = hasModulePermission(user, "examinations", "delete");
   const canEditMarks = hasModulePermission(user, "examinations", "update");
   const canApproveExam = hasModulePermission(user, "examinations", "approve");
   const canCompileResults = hasModulePermission(
@@ -96,12 +110,20 @@ export default function ExamsPage() {
     "results_transcripts",
     "approve",
   );
+  const canDeleteResults = hasModulePermission(
+    user,
+    "results_transcripts",
+    "delete",
+  );
+  const canManageExamRecords = canDeleteExam || canEditMarks;
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
-    user.institutionId ?? institutions[0]?.id ?? "inst-qgc-01",
+    user.institutionId ?? institutions[0]?.id ?? "",
   );
   const activeInstitutionId = isSuperAdmin
-    ? selectedInstitutionId
+    ? institutions.some((institution) => institution.id === selectedInstitutionId)
+      ? selectedInstitutionId
+      : (institutions[0]?.id ?? "")
     : (user.institutionId ?? selectedInstitutionId);
 
   const activeInstitution = institutions.find(
@@ -161,15 +183,21 @@ export default function ExamsPage() {
   const [exType, setExType] = useState<ExamType>("consolidated");
   const [exStart, setExStart] = useState("2026-12-20");
   const [exEnd, setExEnd] = useState("2027-01-15");
+  const [editingExaminationId, setEditingExaminationId] = useState<string | null>(
+    null,
+  );
 
   const [asmExamId, setAsmExamId] = useState("");
   const [asmOfferingId, setAsmOfferingId] = useState("");
   const [asmType, setAsmType] = useState<AssessmentComponentType>("midterm");
   const [asmTitle, setAsmTitle] = useState("");
-  const [asmMaxMarks, setAsmMaxMarks] = useState("25");
-  const [asmWeightage, setAsmWeightage] = useState("25");
-  const [asmPassing, setAsmPassing] = useState("10");
+  const [asmMaxMarks, setAsmMaxMarks] = useState("");
+  const [asmWeightage, setAsmWeightage] = useState("");
+  const [asmPassing, setAsmPassing] = useState("");
   const [asmDate, setAsmDate] = useState("2026-12-22");
+  const [editingAssessmentId, setEditingAssessmentId] = useState<string | null>(
+    null,
+  );
 
   // Marks entry filters & draft input map
   const [selectedExamId, setSelectedExamId] = useState("");
@@ -190,6 +218,8 @@ export default function ExamsPage() {
 
   // Policy edit state
   const activePolicy = scopedPolicies[0];
+  const reportMarksOnTranscript =
+    activePolicy?.reportMarksOnTranscript !== false;
   const [polName, setPolName] = useState(activePolicy?.name ?? "");
   const [polPassing, setPolPassing] = useState(
     String(activePolicy?.passingPercentage ?? 50),
@@ -203,6 +233,49 @@ export default function ExamsPage() {
   const [polSepPass, setPolSepPass] = useState(
     activePolicy?.requireSeparateMidFinalPass ?? false,
   );
+
+  const selectedAssessmentExamId = scopedExams.some(
+    (exam) => exam.id === asmExamId,
+  )
+    ? asmExamId
+    : (scopedExams[0]?.id ?? "");
+  const selectedAssessmentExam = scopedExams.find(
+    (exam) => exam.id === selectedAssessmentExamId,
+  );
+  const assessmentOfferings = scopedOfferings.filter(
+    (offering) =>
+      offering.semesterId === selectedAssessmentExam?.semesterId,
+  );
+  const selectedAssessmentOfferingId = assessmentOfferings.some(
+    (offering) => offering.id === asmOfferingId,
+  )
+    ? asmOfferingId
+    : (assessmentOfferings[0]?.id ?? "");
+  const selectedAssessmentOffering = assessmentOfferings.find(
+    (offering) => offering.id === selectedAssessmentOfferingId,
+  );
+  const selectedAssessmentCourse = scopedCourses.find(
+    (course) => course.id === selectedAssessmentOffering?.courseId,
+  );
+  const assessmentPresets = selectedAssessmentCourse
+    ? getAssessmentPresets(selectedAssessmentCourse)
+    : [];
+  const selectedAssessmentPreset = assessmentPresets.find(
+    (preset) => preset.componentType === asmType,
+  );
+  const availableAssessmentPresets = assessmentPresets.filter(
+    (preset) =>
+      !scopedAssessments.some(
+        (assessment) =>
+          assessment.courseOfferingId === selectedAssessmentOfferingId &&
+          assessment.componentType === preset.componentType,
+      ),
+  );
+  const missingExamPrerequisites: string[] = [];
+  if (!activeInstitution) missingExamPrerequisites.push("college");
+  if (scopedSemesters.length === 0) missingExamPrerequisites.push("semester");
+  if (scopedPolicies.length === 0) missingExamPrerequisites.push("grading policy");
+  if (scopedOfferings.length === 0) missingExamPrerequisites.push("course offering");
 
   const effectiveExamId = selectedExamId || scopedExams[0]?.id || "";
   const examAssessments = scopedAssessments.filter(
@@ -231,25 +304,117 @@ export default function ExamsPage() {
     transcriptStudentId || scopedStudents[0]?.id || "";
 
   // Handlers
+  const resetExaminationEditor = () => {
+    setEditingExaminationId(null);
+    setExSemesterId("");
+    setExPolicyId("");
+    setExTitle("");
+    setExType("consolidated");
+    setExStart("2026-12-20");
+    setExEnd("2027-01-15");
+  };
+
+  const resetAssessmentEditor = () => {
+    setEditingAssessmentId(null);
+    setAsmTitle("");
+    setAsmMaxMarks("");
+    setAsmWeightage("");
+    setAsmPassing("");
+  };
+
+  const applyAssessmentPreset = (
+    examId: string,
+    offeringId: string,
+    componentType: AssessmentComponentType,
+  ) => {
+    const exam = scopedExams.find((item) => item.id === examId);
+    const offering = scopedOfferings.find(
+      (item) =>
+        item.id === offeringId && item.semesterId === exam?.semesterId,
+    );
+    const course = scopedCourses.find((item) => item.id === offering?.courseId);
+    const preset = course
+      ? getAssessmentPresets(course).find(
+          (item) => item.componentType === componentType,
+        )
+      : undefined;
+    setAsmTitle(preset?.title ?? "");
+    setAsmMaxMarks(preset ? String(preset.maxMarks) : "");
+    setAsmWeightage(preset ? String(preset.weightagePct) : "");
+    setAsmPassing(preset ? String(preset.passingMarks) : "");
+  };
+
+  const handleEditExamination = (exam: (typeof scopedExams)[number]) => {
+    setEditingExaminationId(exam.id);
+    setExSemesterId(exam.semesterId);
+    setExPolicyId(exam.gradingPolicyId);
+    setExTitle(exam.title);
+    setExType(exam.examType);
+    setExStart(exam.startDate);
+    setExEnd(exam.endDate);
+    setFeedback(null);
+  };
+
+  const handleEditAssessment = (
+    assessment: (typeof scopedAssessments)[number],
+  ) => {
+    setEditingAssessmentId(assessment.id);
+    setAsmExamId(assessment.examinationId);
+    setAsmOfferingId(assessment.courseOfferingId);
+    setAsmType(assessment.componentType);
+    setAsmTitle(assessment.title);
+    setAsmMaxMarks(String(assessment.maxMarks));
+    setAsmWeightage(String(assessment.weightagePct));
+    setAsmPassing(String(assessment.passingMarks));
+    setAsmDate(assessment.examDate);
+    setFeedback(null);
+  };
+
   const handleCreateExamination = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = createExaminationSchema.safeParse({
+    const values = {
       institutionId: activeInstitutionId,
-      semesterId: exSemesterId || scopedSemesters[0]?.id || "",
-      gradingPolicyId: exPolicyId || scopedPolicies[0]?.id || "",
+      semesterId: scopedSemesters.some((semester) => semester.id === exSemesterId)
+        ? exSemesterId
+        : (scopedSemesters[0]?.id ?? ""),
+      gradingPolicyId: scopedPolicies.some((policy) => policy.id === exPolicyId)
+        ? exPolicyId
+        : (scopedPolicies[0]?.id ?? ""),
       title: exTitle,
       examType: exType,
       startDate: exStart,
       endDate: exEnd,
-    });
-    if (!parsed.success) {
-      setFeedback({
-        type: "error",
-        text: parsed.error.issues[0]?.message ?? "Check examination fields.",
-      });
-      return;
-    }
+    };
     try {
+      if (editingExaminationId) {
+        const parsed = updateExaminationSchema.safeParse({
+          ...values,
+          examinationId: editingExaminationId,
+        });
+        if (!parsed.success) {
+          setFeedback({
+            type: "error",
+            text: parsed.error.issues[0]?.message ?? "Check examination fields.",
+          });
+          return;
+        }
+        const updated = updateExamination(parsed.data);
+        resetExaminationEditor();
+        setFeedback({
+          type: "success",
+          text: `Examination "${updated.title}" updated.`,
+        });
+        return;
+      }
+
+      const parsed = createExaminationSchema.safeParse(values);
+      if (!parsed.success) {
+        setFeedback({
+          type: "error",
+          text: parsed.error.issues[0]?.message ?? "Check examination fields.",
+        });
+        return;
+      }
       const created = addExamination(parsed.data);
       setExTitle("");
       setFeedback({
@@ -265,29 +430,91 @@ export default function ExamsPage() {
     }
   };
 
-  const handleCreateAssessment = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = createAssessmentSchema.safeParse({
-      institutionId: activeInstitutionId,
-      examinationId: asmExamId || scopedExams[0]?.id || "",
-      courseOfferingId: asmOfferingId || scopedOfferings[0]?.id || "",
-      componentType: asmType,
-      title: asmTitle,
-      maxMarks: asmMaxMarks,
-      weightagePct: asmWeightage,
-      passingMarks: asmPassing,
-      examDate: asmDate,
-    });
-    if (!parsed.success) {
+  const handleAddAssessmentTemplate = () => {
+    if (!selectedAssessmentExamId || !selectedAssessmentOfferingId) return;
+    if (availableAssessmentPresets.length === 0) {
       setFeedback({
         type: "error",
-        text: parsed.error.issues[0]?.message ?? "Check assessment fields.",
+        text: "All suggested components are already configured for this course.",
       });
       return;
     }
     try {
+      const created = addAssessments(
+        availableAssessmentPresets.map((preset) => ({
+          institutionId: activeInstitutionId,
+          examinationId: selectedAssessmentExamId,
+          courseOfferingId: selectedAssessmentOfferingId,
+          componentType: preset.componentType,
+          title: preset.title,
+          maxMarks: preset.maxMarks,
+          weightagePct: preset.weightagePct,
+          passingMarks: preset.passingMarks,
+          examDate: asmDate,
+        })),
+      );
+      setFeedback({
+        type: "success",
+        text: `Added ${created.length} recommended components for ${selectedAssessmentCourse?.courseCode}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Unable to add the recommended assessment components.",
+      });
+    }
+  };
+
+  const handleCreateAssessment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const values = {
+      institutionId: activeInstitutionId,
+      examinationId: selectedAssessmentExamId,
+      courseOfferingId: selectedAssessmentOfferingId,
+      componentType: asmType,
+      title: asmTitle || selectedAssessmentPreset?.title || "",
+      maxMarks: asmMaxMarks || String(selectedAssessmentPreset?.maxMarks ?? ""),
+      weightagePct:
+        asmWeightage || String(selectedAssessmentPreset?.weightagePct ?? ""),
+      passingMarks:
+        asmPassing || String(selectedAssessmentPreset?.passingMarks ?? ""),
+      examDate: asmDate,
+    };
+    try {
+      if (editingAssessmentId) {
+        const parsed = updateAssessmentSchema.safeParse({
+          ...values,
+          assessmentId: editingAssessmentId,
+        });
+        if (!parsed.success) {
+          setFeedback({
+            type: "error",
+            text: parsed.error.issues[0]?.message ?? "Check assessment fields.",
+          });
+          return;
+        }
+        const updated = updateAssessment(parsed.data);
+        resetAssessmentEditor();
+        setFeedback({
+          type: "success",
+          text: `Assessment "${updated.title}" updated.`,
+        });
+        return;
+      }
+
+      const parsed = createAssessmentSchema.safeParse(values);
+      if (!parsed.success) {
+        setFeedback({
+          type: "error",
+          text: parsed.error.issues[0]?.message ?? "Check assessment fields.",
+        });
+        return;
+      }
       const created = addAssessment(parsed.data);
-      setAsmTitle("");
+      resetAssessmentEditor();
       setFeedback({
         type: "success",
         text: `Assessment "${created.title}" (${created.weightagePct}% weightage) added.`,
@@ -296,6 +523,80 @@ export default function ExamsPage() {
       setFeedback({
         type: "error",
         text: err instanceof Error ? err.message : "Unable to add assessment.",
+      });
+    }
+  };
+
+  const handleDeleteExamination = (id: string, title: string) => {
+    if (
+      !window.confirm(
+        `Delete "${title}" and its draft marks and compiled results?`,
+      )
+    ) {
+      return;
+    }
+    try {
+      deleteExamination(id);
+      if (editingExaminationId === id) resetExaminationEditor();
+      setFeedback({ type: "success", text: `Examination "${title}" deleted.` });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to delete examination.",
+      });
+    }
+  };
+
+  const handleDeleteAssessment = (id: string, title: string) => {
+    if (
+      !window.confirm(
+        `Delete assessment "${title}"? Draft marks and compiled results for its examination will also be removed.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      deleteAssessment(id);
+      if (editingAssessmentId === id) resetAssessmentEditor();
+      setFeedback({ type: "success", text: `Assessment "${title}" deleted.` });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to delete assessment.",
+      });
+    }
+  };
+
+  const handleDeleteMark = (id: string) => {
+    if (!window.confirm("Delete this draft marks entry?")) return;
+    try {
+      deleteMarkEntry(id);
+      setFeedback({
+        type: "success",
+        text: "Draft marks deleted. Recompile results to refresh the gazette.",
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to delete marks.",
+      });
+    }
+  };
+
+  const handleDeleteCompiledResult = (id: string) => {
+    if (!window.confirm("Delete this compiled result? It can be regenerated from marks.")) {
+      return;
+    }
+    try {
+      deleteCompiledResult(id);
+      setFeedback({
+        type: "success",
+        text: "Compiled result deleted. Recompile results to regenerate it.",
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to delete result.",
       });
     }
   };
@@ -486,6 +787,8 @@ export default function ExamsPage() {
               setDmcStudentId("");
               setDmcSemesterId("");
               setTranscriptStudentId("");
+              resetExaminationEditor();
+              resetAssessmentEditor();
               const nextPol = gradingPolicies.find(
                 (p) => p.institutionId === nextId,
               );
@@ -500,6 +803,11 @@ export default function ExamsPage() {
             }}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
           >
+            {!institutions.length && (
+              <option value="" disabled>
+                No colleges available
+              </option>
+            )}
             {institutions.map((inst) => (
               <option key={inst.id} value={inst.id}>
                 {inst.code} — {inst.name}
@@ -519,6 +827,20 @@ export default function ExamsPage() {
           )}
         >
           {feedback.text}
+        </div>
+      )}
+
+      {tab === "exams" && missingExamPrerequisites.length > 0 && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+        >
+          Exam forms need an active college, semester, grading policy, and
+          course offerings. Missing for this college:{" "}
+          <strong>{missingExamPrerequisites.join(", ")}</strong>. Configure the
+          college in Colleges, semester in College Setup, grading policy in
+          Grading Policies, and courses/offerings in Academics. The forms will
+          list available records here once those prerequisites exist.
         </div>
       )}
 
@@ -585,69 +907,128 @@ export default function ExamsPage() {
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
               >
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Schedule Examination
+                  {editingExaminationId
+                    ? "Edit Examination"
+                    : "Schedule Examination"}
                 </h2>
-                <select
-                  value={exSemesterId || scopedSemesters[0]?.id || ""}
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Semester
+                  <select
+                  required
+                  value={
+                    scopedSemesters.some(
+                      (semester) => semester.id === exSemesterId,
+                    )
+                      ? exSemesterId
+                      : (scopedSemesters[0]?.id ?? "")
+                  }
                   onChange={(e) => setExSemesterId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                 >
+                  {scopedSemesters.length === 0 && (
+                    <option value="" disabled>
+                      No semesters configured
+                    </option>
+                  )}
                   {scopedSemesters.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.title}
                     </option>
                   ))}
-                </select>
-                <select
-                  value={exPolicyId || scopedPolicies[0]?.id || ""}
+                  </select>
+                </label>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Grading Policy
+                  <select
+                  required
+                  value={
+                    scopedPolicies.some((policy) => policy.id === exPolicyId)
+                      ? exPolicyId
+                      : (scopedPolicies[0]?.id ?? "")
+                  }
                   onChange={(e) => setExPolicyId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                 >
+                  {scopedPolicies.length === 0 && (
+                    <option value="" disabled>
+                      No grading policies configured
+                    </option>
+                  )}
                   {scopedPolicies.map((p) => (
                     <option key={p.id} value={p.id}>
                       Policy: {p.name}
                     </option>
                   ))}
-                </select>
+                  </select>
+                </label>
                 <input
                   type="text"
+                  required
                   value={exTitle}
                   onChange={(e) => setExTitle(e.target.value)}
                   placeholder="Title (e.g. Spring 2027 Final Exam)"
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                 />
-                <select
-                  value={exType}
-                  onChange={(e) => setExType(e.target.value as ExamType)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  <option value="consolidated">Consolidated (Mid + Final)</option>
-                  <option value="midterm">Midterm</option>
-                  <option value="final">Final</option>
-                  <option value="practical">Practical</option>
-                  <option value="supplementary">Supplementary</option>
-                </select>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Examination Type
+                  <select
+                    value={exType}
+                    onChange={(e) => setExType(e.target.value as ExamType)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="consolidated">Consolidated (Mid + Final)</option>
+                    <option value="midterm">Midterm</option>
+                    <option value="final">Final</option>
+                    <option value="practical">Practical</option>
+                    <option value="supplementary">Supplementary</option>
+                  </select>
+                </label>
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="date"
-                    value={exStart}
-                    onChange={(e) => setExStart(e.target.value)}
-                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
-                  />
-                  <input
-                    type="date"
-                    value={exEnd}
-                    onChange={(e) => setExEnd(e.target.value)}
-                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
-                  />
+                  <label className="block text-[10px] font-semibold text-slate-600">
+                    Start Date
+                    <input
+                      type="date"
+                      value={exStart}
+                      onChange={(e) => setExStart(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                    />
+                  </label>
+                  <label className="block text-[10px] font-semibold text-slate-600">
+                    End Date
+                    <input
+                      type="date"
+                      value={exEnd}
+                      onChange={(e) => setExEnd(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                    />
+                  </label>
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                  disabled={
+                    !activeInstitution ||
+                    scopedSemesters.length === 0 ||
+                    scopedPolicies.length === 0
+                  }
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Plus className="h-4 w-4" />
-                  Create Examination
+                  {editingExaminationId ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editingExaminationId ? "Save Examination" : "Create Examination"}
                 </button>
+                {editingExaminationId && (
+                  <button
+                    type="button"
+                    onClick={resetExaminationEditor}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    <X className="h-4 w-4" />
+                    Cancel Edit
+                  </button>
+                )}
               </form>
             )}
 
@@ -657,59 +1038,113 @@ export default function ExamsPage() {
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
               >
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Add Assessment Component
+                  {editingAssessmentId
+                    ? "Edit Assessment Component"
+                    : "Add Assessment Component"}
                 </h2>
-                <select
-                  value={asmExamId || scopedExams[0]?.id || ""}
-                  onChange={(e) => setAsmExamId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  {scopedExams.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.title}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={asmOfferingId || scopedOfferings[0]?.id || ""}
-                  onChange={(e) => setAsmOfferingId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  {scopedOfferings.map((o) => {
-                    const c = scopedCourses.find((cr) => cr.id === o.courseId);
-                    return (
-                      <option key={o.id} value={o.id}>
-                        {c?.courseCode} — {c?.title}
-                      </option>
-                    );
-                  })}
-                </select>
-                <div className="grid grid-cols-2 gap-2">
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Examination
                   <select
-                    value={asmType}
-                    onChange={(e) =>
-                      setAsmType(e.target.value as AssessmentComponentType)
-                    }
-                    className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    required
+                    value={selectedAssessmentExamId}
+                    onChange={(e) => {
+                      const examId = e.target.value;
+                      const exam = scopedExams.find((item) => item.id === examId);
+                      const offering = scopedOfferings.find(
+                        (item) => item.semesterId === exam?.semesterId,
+                      );
+                      setAsmExamId(examId);
+                      setAsmOfferingId(offering?.id ?? "");
+                      applyAssessmentPreset(
+                        examId,
+                        offering?.id ?? "",
+                        asmType,
+                      );
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                   >
-                    <option value="midterm">Midterm</option>
-                    <option value="final">Final</option>
-                    <option value="practical">Practical</option>
-                    <option value="sessional">Sessional</option>
-                    <option value="quiz">Quiz</option>
-                    <option value="assignment">Assignment</option>
-                    <option value="viva">Viva</option>
+                    {scopedExams.length === 0 && (
+                      <option value="" disabled>
+                        No examinations scheduled
+                      </option>
+                    )}
+                    {scopedExams.map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.title}
+                      </option>
+                    ))}
                   </select>
-                  <input
-                    type="date"
-                    value={asmDate}
-                    onChange={(e) => setAsmDate(e.target.value)}
-                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
-                  />
+                </label>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Course Offering
+                  <select
+                    required
+                    value={selectedAssessmentOfferingId}
+                    onChange={(e) => {
+                      setAsmOfferingId(e.target.value);
+                      applyAssessmentPreset(
+                        selectedAssessmentExamId,
+                        e.target.value,
+                        asmType,
+                      );
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {assessmentOfferings.length === 0 && (
+                      <option value="" disabled>
+                        No course offerings in this exam semester
+                      </option>
+                    )}
+                    {assessmentOfferings.map((o) => {
+                      const c = scopedCourses.find((cr) => cr.id === o.courseId);
+                      return (
+                        <option key={o.id} value={o.id}>
+                          {c?.courseCode} — {c?.title} (
+                          {c && c.labCredits > 0 ? "with lab" : "no lab"})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block text-[10px] font-semibold text-slate-600">
+                    Component Type
+                    <select
+                      value={asmType}
+                      onChange={(e) => {
+                        const componentType = e.target.value as AssessmentComponentType;
+                        setAsmType(componentType);
+                        applyAssessmentPreset(
+                          selectedAssessmentExamId,
+                          selectedAssessmentOfferingId,
+                          componentType,
+                        );
+                      }}
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    >
+                      <option value="midterm">Midterm</option>
+                      <option value="final">Final</option>
+                      <option value="practical">Practical</option>
+                      <option value="sessional">Sessional</option>
+                      <option value="quiz">Quiz</option>
+                      <option value="assignment">Assignment</option>
+                      <option value="viva">Viva</option>
+                    </select>
+                  </label>
+                  <label className="block text-[10px] font-semibold text-slate-600">
+                    Assessment Date
+                    <input
+                      type="date"
+                      value={asmDate}
+                      onChange={(e) => setAsmDate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                    />
+                  </label>
                 </div>
                 <input
                   type="text"
-                  value={asmTitle}
+                  required
+                  value={asmTitle || selectedAssessmentPreset?.title || ""}
                   onChange={(e) => setAsmTitle(e.target.value)}
                   placeholder="Assessment Title (e.g. Midterm Paper)"
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
@@ -721,7 +1156,11 @@ export default function ExamsPage() {
                     </label>
                     <input
                       type="number"
-                      value={asmMaxMarks}
+                      min={1}
+                      value={
+                        asmMaxMarks ||
+                        String(selectedAssessmentPreset?.maxMarks ?? "")
+                      }
                       onChange={(e) => setAsmMaxMarks(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                     />
@@ -732,7 +1171,12 @@ export default function ExamsPage() {
                     </label>
                     <input
                       type="number"
-                      value={asmWeightage}
+                      min={1}
+                      max={100}
+                      value={
+                        asmWeightage ||
+                        String(selectedAssessmentPreset?.weightagePct ?? "")
+                      }
                       onChange={(e) => setAsmWeightage(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                     />
@@ -743,18 +1187,78 @@ export default function ExamsPage() {
                     </label>
                     <input
                       type="number"
-                      value={asmPassing}
+                      min={0}
+                      value={
+                        asmPassing ||
+                        String(selectedAssessmentPreset?.passingMarks ?? "")
+                      }
                       onChange={(e) => setAsmPassing(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                     />
                   </div>
                 </div>
+                {selectedAssessmentCourse && (
+                  <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2 text-[11px] text-indigo-900">
+                    <p className="font-semibold">
+                      Suggested distribution for{" "}
+                      {selectedAssessmentCourse.labCredits > 0
+                        ? "lab"
+                        : "non-lab"}{" "}
+                      course
+                    </p>
+                    <p className="mt-1">
+                      {assessmentPresets
+                        .map(
+                          (preset) =>
+                            `${preset.title} ${preset.weightagePct}`,
+                        )
+                        .join(" • ")}{" "}
+                      = 100
+                    </p>
+                    <p className="mt-1">
+                      Suggested component pass marks start at 50% and can be
+                      edited.
+                    </p>
+                  </div>
+                )}
+                {!editingAssessmentId && selectedAssessmentCourse && (
+                  <button
+                    type="button"
+                    onClick={handleAddAssessmentTemplate}
+                    disabled={
+                      !activeInstitution ||
+                      !selectedAssessmentExam ||
+                      !selectedAssessmentOffering ||
+                      availableAssessmentPresets.length === 0
+                    }
+                    className="w-full rounded-xl border border-indigo-300 px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Add all missing recommended components
+                  </button>
+                )}
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  disabled={
+                    !activeInstitution ||
+                    !selectedAssessmentExam ||
+                    !selectedAssessmentOffering
+                  }
+                  className="w-full rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Add Assessment Component
+                  {editingAssessmentId
+                    ? "Save Assessment Changes"
+                    : "Add Assessment Component"}
                 </button>
+                {editingAssessmentId && (
+                  <button
+                    type="button"
+                    onClick={resetAssessmentEditor}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    <X className="h-4 w-4" />
+                    Cancel Edit
+                  </button>
+                )}
               </form>
             )}
           </div>
@@ -773,6 +1277,9 @@ export default function ExamsPage() {
                     <th className="px-5 py-3">Window</th>
                     <th className="px-5 py-3">Assessments</th>
                     <th className="px-5 py-3">Workflow Status</th>
+                    {canManageExamRecords && (
+                      <th className="px-5 py-3 text-right">Action</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -839,9 +1346,49 @@ export default function ExamsPage() {
                             </span>
                           )}
                         </td>
+                        {canManageExamRecords && (
+                          <td className="space-x-1 whitespace-nowrap px-5 py-3.5 text-right">
+                            {canEditMarks && (
+                              <button
+                                type="button"
+                                onClick={() => handleEditExamination(ex)}
+                                disabled={["verified", "published", "locked"].includes(ex.status)}
+                                className="rounded-lg bg-indigo-50 p-1.5 text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                title="Edit examination"
+                                aria-label={`Edit examination ${ex.title}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDeleteExam && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDeleteExamination(ex.id, ex.title)
+                                }
+                                disabled={["verified", "published", "locked"].includes(ex.status)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                title="Delete examination and its draft records"
+                                aria-label={`Delete examination ${ex.title}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
+                  {scopedExams.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={canManageExamRecords ? 5 : 4}
+                        className="px-5 py-6 text-center text-slate-500"
+                      >
+                        No examinations scheduled for this college yet.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -859,6 +1406,9 @@ export default function ExamsPage() {
                     <th className="px-5 py-3">Component</th>
                     <th className="px-5 py-3">Max / Pass</th>
                     <th className="px-5 py-3">Weightage</th>
+                    {canManageExamRecords && (
+                      <th className="px-5 py-3 text-right">Action</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -869,6 +1419,35 @@ export default function ExamsPage() {
                     const crs = scopedCourses.find(
                       (c) => c.id === off?.courseId,
                     );
+                    const exam = scopedExams.find(
+                      (item) => item.id === asm.examinationId,
+                    );
+                    const hasLockedMarks = scopedMarks.some(
+                      (mark) =>
+                        mark.assessmentId === asm.id &&
+                        ["verified", "locked"].includes(
+                          mark.verificationStatus,
+                        ),
+                    );
+                    const hasPublishedResults = scopedResults.some(
+                      (result) =>
+                        result.examinationId === asm.examinationId &&
+                        result.status !== "compiled",
+                    );
+                    const cannotEditAssessment =
+                      Boolean(
+                        scopedMarks.some((mark) => mark.assessmentId === asm.id),
+                      ) ||
+                      scopedResults.some(
+                        (result) =>
+                          result.examinationId === asm.examinationId,
+                      ) ||
+                      Boolean(
+                        exam &&
+                          ["verified", "published", "locked"].includes(
+                            exam.status,
+                          ),
+                      );
                     return (
                       <tr key={asm.id}>
                         <td className="px-5 py-3 font-mono font-bold text-teal-700">
@@ -888,9 +1467,59 @@ export default function ExamsPage() {
                         <td className="px-5 py-3 font-semibold text-indigo-700">
                           {asm.weightagePct}%
                         </td>
+                        {canManageExamRecords && (
+                          <td className="space-x-1 whitespace-nowrap px-5 py-3 text-right">
+                            {canEditMarks && (
+                              <button
+                                type="button"
+                                onClick={() => handleEditAssessment(asm)}
+                                disabled={cannotEditAssessment}
+                                className="rounded-lg bg-indigo-50 p-1.5 text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                title={
+                                  cannotEditAssessment
+                                    ? "Cannot edit after marks or results are recorded"
+                                    : "Edit assessment component"
+                                }
+                                aria-label={`Edit assessment ${asm.title}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDeleteExam && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDeleteAssessment(asm.id, asm.title)
+                                }
+                                disabled={
+                                  ["verified", "published", "locked"].includes(
+                                    exam?.status ?? "",
+                                  ) || hasLockedMarks || hasPublishedResults
+                                }
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                title="Delete assessment component"
+                                aria-label={`Delete assessment ${asm.title}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
+                  {scopedAssessments.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={canManageExamRecords ? 5 : 4}
+                        className="px-5 py-6 text-center text-slate-500"
+                      >
+                        No assessment components configured yet. Choose a
+                        course offering above to see its recommended marks
+                        distribution.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1137,6 +1766,19 @@ export default function ExamsPage() {
                                 Correct Marks
                               </button>
                             )}
+                          {canDeleteExam &&
+                            existingMark &&
+                            !isLockedOrVerified && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMark(existingMark.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete draft marks"
+                                aria-label={`Delete marks for ${std.fullName}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                         </div>
                       </td>
                     </tr>
@@ -1204,6 +1846,7 @@ export default function ExamsPage() {
                   <select
                     value={effectiveResultExamId}
                     onChange={(e) => setResultExamId(e.target.value)}
+                    aria-label="Examination to compile"
                     className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                   >
                     {scopedExams.map((ex) => (
@@ -1379,28 +2022,34 @@ export default function ExamsPage() {
           {docView === "dmc" && (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
               <div className="no-print mb-5 flex flex-wrap gap-3 border-b border-slate-100 pb-4">
-                <select
-                  value={effectiveDmcStudentId}
-                  onChange={(e) => setDmcStudentId(e.target.value)}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
-                >
-                  {scopedStudents.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.rollNumber} — {s.fullName}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={effectiveDmcSemesterId}
-                  onChange={(e) => setDmcSemesterId(e.target.value)}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
-                >
-                  {scopedSemesters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
+                <label className="text-[10px] font-semibold text-slate-600">
+                  Student
+                  <select
+                    value={effectiveDmcStudentId}
+                    onChange={(e) => setDmcStudentId(e.target.value)}
+                    className="mt-1 block rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {scopedStudents.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.rollNumber} — {s.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-[10px] font-semibold text-slate-600">
+                  Semester
+                  <select
+                    value={effectiveDmcSemesterId}
+                    onChange={(e) => setDmcSemesterId(e.target.value)}
+                    className="mt-1 block rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {scopedSemesters.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
 
               <div className="border-b-2 border-slate-900 pb-4 text-center">
@@ -1463,11 +2112,18 @@ export default function ExamsPage() {
                     <th className="px-4 py-2.5">Code</th>
                     <th className="px-4 py-2.5">Course Title</th>
                     <th className="px-4 py-2.5">Cr.Hrs</th>
-                    <th className="px-4 py-2.5">Max</th>
-                    <th className="px-4 py-2.5">Obtained</th>
+                    {reportMarksOnTranscript && (
+                      <>
+                        <th className="px-4 py-2.5">Max</th>
+                        <th className="px-4 py-2.5">Obtained</th>
+                      </>
+                    )}
                     <th className="px-4 py-2.5">Grade</th>
                     <th className="px-4 py-2.5">GP</th>
                     <th className="px-4 py-2.5">QP</th>
+                    {canDeleteResults && (
+                      <th className="px-4 py-2.5 text-right">Action</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -1484,10 +2140,16 @@ export default function ExamsPage() {
                           {crs?.title}
                         </td>
                         <td className="px-4 py-2.5">{res.creditHours}</td>
-                        <td className="px-4 py-2.5">{res.totalMaxMarks}</td>
-                        <td className="px-4 py-2.5 font-semibold">
-                          {res.totalObtainedMarks} ({res.percentage}%)
-                        </td>
+                        {reportMarksOnTranscript && (
+                          <>
+                            <td className="px-4 py-2.5">
+                              {res.totalMaxMarks}
+                            </td>
+                            <td className="px-4 py-2.5 font-semibold">
+                              {res.totalObtainedMarks} ({res.percentage}%)
+                            </td>
+                          </>
+                        )}
                         <td className="px-4 py-2.5 font-bold">
                           {res.letterGrade}
                         </td>
@@ -1497,13 +2159,38 @@ export default function ExamsPage() {
                         <td className="px-4 py-2.5 font-semibold">
                           {res.qualityPoints.toFixed(2)}
                         </td>
+                        {canDeleteResults && (
+                          <td className="px-4 py-2.5 text-right">
+                            {res.status === "compiled" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDeleteCompiledResult(res.id)
+                                }
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete unverified compiled result"
+                                aria-label={`Delete compiled result for ${crs?.courseCode ?? res.courseId}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
                   {dmcResults.length === 0 && (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={
+                          canDeleteResults
+                            ? reportMarksOnTranscript
+                              ? 9
+                              : 7
+                            : reportMarksOnTranscript
+                              ? 8
+                              : 6
+                        }
                         className="px-4 py-6 text-center text-slate-500"
                       >
                         No compiled course results available for this student in
@@ -1664,7 +2351,9 @@ export default function ExamsPage() {
                           <th className="px-4 py-2">Code</th>
                           <th className="px-4 py-2">Course Title</th>
                           <th className="px-4 py-2">Cr.Hrs</th>
-                          <th className="px-4 py-2">Marks</th>
+                          {reportMarksOnTranscript && (
+                            <th className="px-4 py-2">Marks</th>
+                          )}
                           <th className="px-4 py-2">Grade</th>
                           <th className="px-4 py-2">GP</th>
                           <th className="px-4 py-2">QP</th>
@@ -1685,9 +2374,11 @@ export default function ExamsPage() {
                               )}
                             </td>
                             <td className="px-4 py-2">{c.creditHours}</td>
-                            <td className="px-4 py-2">
-                              {c.totalObtainedMarks}/{c.totalMaxMarks}
-                            </td>
+                            {reportMarksOnTranscript && (
+                              <td className="px-4 py-2">
+                                {c.totalObtainedMarks}/{c.totalMaxMarks}
+                              </td>
+                            )}
                             <td className="px-4 py-2 font-bold">
                               {c.letterGrade}
                             </td>
@@ -1869,6 +2560,42 @@ export default function ExamsPage() {
               />
               Require Passing Midterm & Final Separately
             </label>
+            <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-[11px] text-sky-900">
+              <p>
+                Course percentages are rounded to{" "}
+                {activePolicy.percentageRounding === "nearest_integer"
+                  ? "the nearest whole number"
+                  : "two decimal places"}{" "}
+                before grade assignment.
+              </p>
+              {!reportMarksOnTranscript && (
+                <p>
+                  Marks and percentages are omitted from DMCs and official
+                  transcripts; letter grades and grade points remain visible.
+                </p>
+              )}
+              {activePolicy.promotionCgpaBySemester &&
+                activePolicy.promotionCgpaBySemester.length > 0 && (
+                  <div>
+                    <p className="font-semibold">
+                      ADP (2-year) minimum CGPA for promotion
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                      {activePolicy.promotionCgpaBySemester.map(
+                        (minimumCgpa, index) => (
+                          <span key={index}>
+                            Semester {index + 1}: {minimumCgpa.toFixed(2)}
+                          </span>
+                        ),
+                      )}
+                    </div>
+                    <p className="mt-1">
+                      The supplied policy gives promotion thresholds for the
+                      2-year program only.
+                    </p>
+                  </div>
+                )}
+            </div>
             {canEditMarks && (
               <button
                 type="submit"
@@ -1895,34 +2622,71 @@ export default function ExamsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {activePolicy.scaleRules.map((rule) => (
-                  <tr key={rule.id}>
-                    <td className="px-5 py-2.5 font-mono">
-                      {rule.minPercentage}% – {rule.maxPercentage}%
-                    </td>
-                    <td className="px-5 py-2.5 font-bold text-slate-900">
-                      {rule.letterGrade}
-                    </td>
-                    <td className="px-5 py-2.5 font-semibold text-teal-700">
-                      {rule.gradePoint.toFixed(2)}
-                    </td>
-                    <td className="px-5 py-2.5">
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                          rule.isPassing
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-rose-50 text-rose-700",
-                        )}
-                      >
-                        {rule.remarks ?? (rule.isPassing ? "Pass" : "Fail")}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {activePolicy.scaleRules.map((rule) => {
+                  const highestGradePoint =
+                    rule.gradePoint +
+                    (rule.maxPercentage - rule.minPercentage) *
+                      (rule.gradePointIncrement ?? 0);
+                  return (
+                    <tr key={rule.id}>
+                      <td className="px-5 py-2.5 font-mono">
+                        {rule.minPercentage}% – {rule.maxPercentage}%
+                      </td>
+                      <td className="px-5 py-2.5 font-bold text-slate-900">
+                        {rule.letterGrade}
+                      </td>
+                      <td className="px-5 py-2.5 font-semibold text-teal-700">
+                        {rule.gradePoint.toFixed(2)}
+                        {highestGradePoint !== rule.gradePoint &&
+                          ` – ${highestGradePoint.toFixed(2)}`}
+                      </td>
+                      <td className="px-5 py-2.5">
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            rule.isPassing
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-rose-50 text-rose-700",
+                          )}
+                        >
+                          {rule.remarks ?? (rule.isPassing ? "Pass" : "Fail")}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {activePolicy.percentageRounding === "nearest_integer" && (
+                  <>
+                    <tr>
+                      <td className="px-5 py-2.5">Incomplete</td>
+                      <td className="px-5 py-2.5 font-bold text-slate-900">
+                        I
+                      </td>
+                      <td className="px-5 py-2.5">—</td>
+                      <td className="px-5 py-2.5">Incomplete</td>
+                    </tr>
+                    <tr>
+                      <td className="px-5 py-2.5">Withdrawal</td>
+                      <td className="px-5 py-2.5 font-bold text-slate-900">
+                        W
+                      </td>
+                      <td className="px-5 py-2.5">—</td>
+                      <td className="px-5 py-2.5">Withdrawn</td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {tab === "policies" && !activePolicy && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-xs text-amber-900"
+        >
+          No grading policy is configured for this college, so examinations
+          cannot be scheduled until its policy is added.
         </div>
       )}
 

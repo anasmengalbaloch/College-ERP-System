@@ -21,6 +21,10 @@ import {
 } from "@/features/students/schemas";
 import { filterStudents } from "@/features/students/service";
 import type { StudentStatus } from "@/features/students/types";
+import {
+  formatPakistaniIdentityNumber,
+  type IdentityCountry,
+} from "@/lib/pakistan-identity";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
 import { cn } from "@/lib/utils/cn";
 
@@ -80,6 +84,8 @@ export default function StudentsPage() {
   const [fullName, setFullName] = useState("");
   const [fatherName, setFatherName] = useState("");
   const [cnic, setCnic] = useState("");
+  const [identityCountry, setIdentityCountry] =
+    useState<IdentityCountry>("PK");
   const [dob, setDob] = useState("2006-05-15");
   const [gender, setGender] = useState<"male" | "female" | "other">("male");
   const [email, setEmail] = useState("");
@@ -98,6 +104,21 @@ export default function StudentsPage() {
   const [appSource, setAppSource] = useState<"online" | "manual">("online");
   const [appMarksObt, setAppMarksObt] = useState("850");
   const [appMarksTot, setAppMarksTot] = useState("1100");
+
+  const updateIdentityCountry = (country: IdentityCountry) => {
+    setIdentityCountry(country);
+    if (country === "PK") {
+      setCnic(formatPakistaniIdentityNumber(cnic));
+    }
+  };
+
+  const updateCnic = (value: string) => {
+    setCnic(
+      identityCountry === "PK"
+        ? formatPakistaniIdentityNumber(value)
+        : value,
+    );
+  };
 
   const scopedPrograms = programs.filter(
     (p) => p.institutionId === activeInstitutionId,
@@ -133,6 +154,7 @@ export default function StudentsPage() {
       institutionId: activeInstitutionId,
       fullName,
       fatherName,
+      identityCountry,
       cnicOrBForm: cnic,
       dateOfBirth: dob,
       gender,
@@ -167,6 +189,7 @@ export default function StudentsPage() {
       setFullName("");
       setFatherName("");
       setCnic("");
+      setIdentityCountry("PK");
       setEmail("");
       setPhone("");
       setGuardianPhone("");
@@ -194,6 +217,7 @@ export default function StudentsPage() {
       institutionId: activeInstitutionId,
       fullName,
       fatherName,
+      identityCountry,
       cnicOrBForm: cnic,
       email,
       phone,
@@ -222,6 +246,7 @@ export default function StudentsPage() {
     setFullName("");
     setFatherName("");
     setCnic("");
+    setIdentityCountry("PK");
     setEmail("");
     setPhone("");
     setAddress("");
@@ -266,17 +291,20 @@ export default function StudentsPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {isSuperAdmin && (
-            <select
-              value={activeInstitutionId}
-              onChange={(e) => setSelectedInstitutionId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
-            >
-              {institutions.map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.code} — {inst.name}
-                </option>
-              ))}
-            </select>
+            <label className="block text-[10px] font-semibold text-slate-600">
+              Active College
+              <select
+                value={activeInstitutionId}
+                onChange={(e) => setSelectedInstitutionId(e.target.value)}
+                className="mt-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+              >
+                {institutions.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.code} — {inst.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           {canCreate && (
             <>
@@ -370,33 +398,39 @@ export default function StudentsPage() {
               />
             </div>
 
-            <select
-              value={programFilter}
-              onChange={(e) => setProgramFilter(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
-            >
-              <option value="all">All Programs</option>
-              {scopedPrograms.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code} — {p.name}
-                </option>
-              ))}
-            </select>
+            <label className="block text-[10px] font-semibold text-slate-600">
+              Program Filter
+              <select
+                value={programFilter}
+                onChange={(e) => setProgramFilter(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
+              >
+                <option value="all">All Programs</option>
+                {scopedPrograms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code} — {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-            <select
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as StudentStatus | "all")
-              }
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="graduated">Graduated</option>
-              <option value="withdrawn">Withdrawn</option>
-              <option value="suspended">Suspended</option>
-              <option value="migrated">Migrated</option>
-            </select>
+            <label className="block text-[10px] font-semibold text-slate-600">
+              Student Status
+              <select
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as StudentStatus | "all")
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="graduated">Graduated</option>
+                <option value="withdrawn">Withdrawn</option>
+                <option value="suspended">Suspended</option>
+                <option value="migrated">Migrated</option>
+              </select>
+            </label>
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
@@ -675,19 +709,49 @@ export default function StudentsPage() {
               placeholder="Father / Guardian Name"
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
             />
-            <input
-              type="text"
-              value={cnic}
-              onChange={(e) => setCnic(e.target.value)}
-              placeholder="CNIC / B-Form (54400-1234567-1)"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
-            />
-            <input
-              type="date"
-              value={dob}
-              onChange={(e) => setDob(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
-            />
+            <label className="block text-[11px] font-medium text-slate-700">
+              Identity Country
+              <select
+                value={identityCountry}
+                onChange={(e) =>
+                  updateIdentityCountry(e.target.value as IdentityCountry)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                <option value="PK">Pakistan</option>
+                <option value="OTHER">Other country</option>
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              {identityCountry === "PK" ? "CNIC / B-Form" : "National ID / Passport"}
+              <input
+                type="text"
+                inputMode={identityCountry === "PK" ? "numeric" : "text"}
+                maxLength={identityCountry === "PK" ? 15 : undefined}
+                value={cnic}
+                onChange={(e) => updateCnic(e.target.value)}
+                placeholder={
+                  identityCountry === "PK"
+                    ? "e.g. 54400-1234567-1"
+                    : "Enter national ID or passport number"
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
+              />
+              {identityCountry === "PK" && (
+                <span className="mt-1 block text-[10px] text-slate-500">
+                  Enter 13 digits; hyphens are added automatically.
+                </span>
+              )}
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Date of Birth
+              <input
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
+              />
+            </label>
             <input
               type="email"
               value={email}
@@ -725,62 +789,77 @@ export default function StudentsPage() {
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
           />
           <div className="grid gap-3 sm:grid-cols-3">
-            <select
-              value={regProgramId || scopedPrograms[0]?.id || ""}
-              onChange={(e) => setRegProgramId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-            >
-              {scopedPrograms.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code}
-                </option>
-              ))}
-            </select>
-            <select
-              value={regSessionId || scopedSessions[0]?.id || ""}
-              onChange={(e) => setRegSessionId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-            >
-              {scopedSessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-            <select
-              value={regSectionId}
-              onChange={(e) => setRegSectionId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-            >
-              <option value="">No Section</option>
-              {scopedSections.map((sec) => (
-                <option key={sec.id} value={sec.id}>
-                  {sec.name} ({sec.shift})
-                </option>
-              ))}
-            </select>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Degree Program
+              <select
+                value={regProgramId || scopedPrograms[0]?.id || ""}
+                onChange={(e) => setRegProgramId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                {scopedPrograms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Academic Session
+              <select
+                value={regSessionId || scopedSessions[0]?.id || ""}
+                onChange={(e) => setRegSessionId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                {scopedSessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Section
+              <select
+                value={regSectionId}
+                onChange={(e) => setRegSectionId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                <option value="">No Section</option>
+                {scopedSections.map((sec) => (
+                  <option key={sec.id} value={sec.id}>
+                    {sec.name} ({sec.shift})
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <select
-              value={gender}
-              onChange={(e) =>
-                setGender(e.target.value as "male" | "female" | "other")
-              }
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-            >
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
-            </select>
-            <input
-              type="number"
-              min={1}
-              max={16}
-              value={regSemester}
-              onChange={(e) => setRegSemester(e.target.value)}
-              placeholder="Semester #"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
-            />
+            <label className="block text-[11px] font-medium text-slate-700">
+              Gender
+              <select
+                value={gender}
+                onChange={(e) =>
+                  setGender(e.target.value as "male" | "female" | "other")
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Current Semester Number
+              <input
+                type="number"
+                min={1}
+                max={16}
+                value={regSemester}
+                onChange={(e) => setRegSemester(e.target.value)}
+                placeholder="e.g. 1"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
+              />
+            </label>
           </div>
           <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
             <input
@@ -842,13 +921,40 @@ export default function StudentsPage() {
               placeholder="Father / Guardian Name"
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
             />
-            <input
-              type="text"
-              value={cnic}
-              onChange={(e) => setCnic(e.target.value)}
-              placeholder="CNIC / B-Form"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
-            />
+            <label className="block text-[11px] font-medium text-slate-700">
+              Identity Country
+              <select
+                value={identityCountry}
+                onChange={(e) =>
+                  updateIdentityCountry(e.target.value as IdentityCountry)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                <option value="PK">Pakistan</option>
+                <option value="OTHER">Other country</option>
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              {identityCountry === "PK" ? "CNIC / B-Form" : "National ID / Passport"}
+              <input
+                type="text"
+                inputMode={identityCountry === "PK" ? "numeric" : "text"}
+                maxLength={identityCountry === "PK" ? 15 : undefined}
+                value={cnic}
+                onChange={(e) => updateCnic(e.target.value)}
+                placeholder={
+                  identityCountry === "PK"
+                    ? "e.g. 54400-1234567-1"
+                    : "Enter national ID or passport number"
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
+              />
+              {identityCountry === "PK" && (
+                <span className="mt-1 block text-[10px] text-slate-500">
+                  Enter 13 digits; hyphens are added automatically.
+                </span>
+              )}
+            </label>
             <input
               type="email"
               value={email}
@@ -870,6 +976,20 @@ export default function StudentsPage() {
               placeholder="Domicile District"
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
             />
+            <label className="block text-[11px] font-medium text-slate-700">
+              Gender
+              <select
+                value={gender}
+                onChange={(e) =>
+                  setGender(e.target.value as "male" | "female" | "other")
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
           </div>
           <input
             type="text"
@@ -879,44 +999,88 @@ export default function StudentsPage() {
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
           />
           <div className="grid gap-3 sm:grid-cols-3">
-            <select
-              value={regProgramId || scopedPrograms[0]?.id || ""}
-              onChange={(e) => setRegProgramId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-            >
-              {scopedPrograms.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code}
-                </option>
-              ))}
-            </select>
-            <select
-              value={appSource}
-              onChange={(e) =>
-                setAppSource(e.target.value as "online" | "manual")
-              }
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-            >
-              <option value="online">Online Intake</option>
-              <option value="manual">Manual Counter</option>
-            </select>
-            <div className="flex gap-1">
-              <input
-                type="number"
-                value={appMarksObt}
-                onChange={(e) => setAppMarksObt(e.target.value)}
-                placeholder="Obt"
-                className="w-1/2 rounded-xl border border-slate-300 px-2 py-2 text-xs"
-              />
-              <input
-                type="number"
-                value={appMarksTot}
-                onChange={(e) => setAppMarksTot(e.target.value)}
-                placeholder="Tot"
-                className="w-1/2 rounded-xl border border-slate-300 px-2 py-2 text-xs"
-              />
+            <label className="block text-[11px] font-medium text-slate-700">
+              Degree Program
+              <select
+                value={regProgramId || scopedPrograms[0]?.id || ""}
+                onChange={(e) => setRegProgramId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                {scopedPrograms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Academic Session
+              <select
+                value={regSessionId || scopedSessions[0]?.id || ""}
+                onChange={(e) => setRegSessionId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                {scopedSessions.map((session) => (
+                  <option key={session.id} value={session.id}>
+                    {session.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Application Source
+              <select
+                value={appSource}
+                onChange={(e) =>
+                  setAppSource(e.target.value as "online" | "manual")
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+              >
+                <option value="online">Online Intake</option>
+                <option value="manual">Manual Counter</option>
+              </select>
+            </label>
+            <div className="flex gap-2 sm:col-span-2">
+              <label className="block w-1/2 text-[11px] font-medium text-slate-700">
+                Previous Marks Obtained
+                <input
+                  type="number"
+                  value={appMarksObt}
+                  onChange={(e) => setAppMarksObt(e.target.value)}
+                  placeholder="e.g. 850"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-xs"
+                />
+              </label>
+              <label className="block w-1/2 text-[11px] font-medium text-slate-700">
+                Previous Total Marks
+                <input
+                  type="number"
+                  value={appMarksTot}
+                  onChange={(e) => setAppMarksTot(e.target.value)}
+                  placeholder="e.g. 1100"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-xs"
+                />
+              </label>
             </div>
           </div>
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={isTransfer}
+              onChange={(e) => setIsTransfer(e.target.checked)}
+              className="h-3.5 w-3.5 accent-teal-600"
+            />
+            Transfer applicant
+          </label>
+          {isTransfer && (
+            <input
+              type="text"
+              value={prevInstitution}
+              onChange={(e) => setPrevInstitution(e.target.value)}
+              placeholder="Previous College / University Name"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"

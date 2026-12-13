@@ -65,6 +65,11 @@ import {
   createStudySchemeEntryRecord,
   createTimetableSlotRecord,
   transitionCourseOfferingStatusRecord,
+  updateAllocationRecord,
+  updateCourseOfferingRecord,
+  updateCourseRecord,
+  updateStudySchemeEntryRecord,
+  updateTimetableSlotRecord,
 } from "@/features/academics/service";
 import type {
   Course,
@@ -87,6 +92,11 @@ import {
   createSectionRecord,
   createSemesterRecord,
   transitionSemesterStatusRecord,
+  updateAcademicSessionRecord,
+  updateDepartmentRecord,
+  updateProgramRecord,
+  updateSectionRecord,
+  updateSemesterRecord,
 } from "@/features/college-structure/service";
 import type {
   AcademicSession,
@@ -138,6 +148,8 @@ import type {
   CreateAssessmentInput,
   CreateExaminationInput,
   ResultCorrectionInput,
+  UpdateAssessmentInput,
+  UpdateExaminationInput,
   UpdateGradingPolicyInput,
   UpsertMarkEntryInput,
 } from "@/features/exams/schemas";
@@ -145,11 +157,14 @@ import {
   applyResultCorrectionRecord,
   compileExaminationResults,
   createAssessmentRecord,
+  createAssessmentRecords,
   createExaminationRecord,
   recalculateAllStudentGpaCgpa,
   transitionExaminationStatusRecord,
   transitionMarkVerificationRecord,
   transitionResultStatusForExam,
+  updateAssessmentRecord,
+  updateExaminationRecord,
   updateGradingPolicyRecord,
   upsertMarkEntryRecord,
 } from "@/features/exams/service";
@@ -207,11 +222,14 @@ import type {
 import {
   createEmployeeRecord,
   createSalaryRecord,
+  deleteAttendanceRecord as removeAttendanceRecord,
+  deleteEmployeeRecord as removeEmployeeRecord,
   markEmployeeAttendanceRecord,
   markStudentAttendanceBatch,
   reviewLeaveRequestRecord,
   submitLeaveRequestRecord,
   toggleAttendanceSessionLock,
+  updateEmployeeRecord,
   transitionEmployeeStatusRecord,
   transitionSalaryStatusRecord,
 } from "@/features/attendance-hr/service";
@@ -304,13 +322,21 @@ interface ErpContextValue extends PersistedErpState {
   saveInstitutionSettings: (id: string, input: UpdateInstitutionSettingsInput) => void;
   updateInstitutionLogo: (id: string, logoUrl: string) => void;
   addDepartment: (input: CreateDepartmentInput) => Department;
+  updateDepartment: (id: string, input: CreateDepartmentInput) => Department;
   toggleDepartmentActive: (id: string) => void;
   addProgram: (input: CreateProgramInput) => DegreeProgram;
+  updateProgram: (id: string, input: CreateProgramInput) => DegreeProgram;
   addAcademicSession: (input: CreateAcademicSessionInput) => AcademicSession;
+  updateAcademicSession: (
+    id: string,
+    input: CreateAcademicSessionInput,
+  ) => AcademicSession;
   setCurrentAcademicSession: (id: string) => void;
   addSemester: (input: CreateSemesterInput) => Semester;
+  updateSemester: (id: string, input: CreateSemesterInput) => Semester;
   transitionSemesterStatus: (id: string, nextStatus: SemesterStatus) => void;
   addSection: (input: CreateSectionInput) => ClassSection;
+  updateSection: (id: string, input: CreateSectionInput) => ClassSection;
   submitAdmissionApplication: (
     input: AdmissionApplicationInput,
   ) => AdmissionApplication;
@@ -327,7 +353,9 @@ interface ErpContextValue extends PersistedErpState {
   addPreviousAcademicRecord: (
     input: PreviousAcademicInput,
   ) => PreviousAcademicRecord;
+  deletePreviousAcademicRecord: (id: string) => void;
   addTransferCredit: (input: TransferCreditInput) => TransferCreditRecord;
+  deleteTransferCredit: (id: string) => void;
   addStudentDocument: (doc: {
     institutionId: string;
     studentId: string;
@@ -335,9 +363,19 @@ interface ErpContextValue extends PersistedErpState {
     title: string;
     fileName: string;
   }) => void;
+  deleteStudentDocument: (id: string) => void;
   addCourse: (input: CreateCourseInput) => Course;
+  updateCourse: (id: string, input: CreateCourseInput) => Course;
   addStudySchemeEntry: (input: CreateStudySchemeInput) => StudySchemeEntry;
+  updateStudySchemeEntry: (
+    id: string,
+    input: CreateStudySchemeInput,
+  ) => StudySchemeEntry;
   addCourseOffering: (input: CreateCourseOfferingInput) => CourseOffering;
+  updateCourseOffering: (
+    id: string,
+    input: CreateCourseOfferingInput,
+  ) => CourseOffering;
   transitionCourseOfferingStatus: (
     id: string,
     nextStatus: CourseOffering["status"],
@@ -345,12 +383,26 @@ interface ErpContextValue extends PersistedErpState {
   allocateTeacherToOffering: (
     input: CreateAllocationInput,
   ) => CourseAllocation;
+  updateTeacherAllocation: (
+    id: string,
+    input: CreateAllocationInput,
+  ) => CourseAllocation;
   addTimetableSlot: (input: CreateTimetableSlotInput) => TimetableSlot;
+  updateTimetableSlot: (
+    id: string,
+    input: CreateTimetableSlotInput,
+  ) => TimetableSlot;
   updateGradingPolicy: (input: UpdateGradingPolicyInput) => void;
   addExamination: (input: CreateExaminationInput) => Examination;
+  updateExamination: (input: UpdateExaminationInput) => Examination;
+  deleteExamination: (id: string) => void;
   transitionExaminationStatus: (id: string, nextStatus: ExamStatus) => void;
   addAssessment: (input: CreateAssessmentInput) => Assessment;
+  addAssessments: (inputs: CreateAssessmentInput[]) => Assessment[];
+  updateAssessment: (input: UpdateAssessmentInput) => Assessment;
+  deleteAssessment: (id: string) => void;
   saveMarkEntry: (input: UpsertMarkEntryInput) => MarkEntry;
+  deleteMarkEntry: (id: string) => void;
   transitionMarkVerification: (
     markId: string,
     nextStatus: MarksVerificationStatus,
@@ -360,6 +412,7 @@ interface ErpContextValue extends PersistedErpState {
     examinationId: string,
     nextStatus: ResultStatus,
   ) => void;
+  deleteCompiledResult: (id: string) => void;
   applyResultCorrection: (input: ResultCorrectionInput) => ResultCorrectionEntry;
   addFeeStructure: (input: CreateFeeStructureInput) => FeeStructure;
   toggleFeeStructureActive: (id: string) => void;
@@ -383,8 +436,11 @@ interface ErpContextValue extends PersistedErpState {
     courseOfferingId: string;
     locked: boolean;
   }) => void;
+  deleteAttendanceRecord: (recordId: string) => void;
   markEmployeeAttendance: (input: MarkEmployeeAttendanceInput) => AttendanceRecord[];
   addEmployee: (input: CreateEmployeeInput) => EmployeeRecord;
+  updateEmployee: (employeeId: string, input: CreateEmployeeInput) => void;
+  deleteEmployee: (employeeId: string) => void;
   changeEmployeeStatus: (
     employeeId: string,
     nextStatus: EmployeeStatus,
@@ -431,6 +487,7 @@ interface ErpContextValue extends PersistedErpState {
   deleteCourse: (id: string) => void;
   deleteStudySchemeEntry: (id: string) => void;
   deleteCourseOffering: (id: string) => void;
+  deleteTeacherAllocation: (id: string) => void;
   deleteTimetableSlot: (id: string) => void;
   deleteManagedUser: (id: string) => void;
 }
@@ -1071,7 +1128,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   const addDepartment = (input: CreateDepartmentInput): Department => {
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "create",
       targetInstitutionId: input.institutionId,
     });
@@ -1098,12 +1155,42 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateDepartment = (
+    id: string,
+    input: CreateDepartmentInput,
+  ): Department => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_structure",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateDepartmentRecord(id, input, state.departments);
+    setState((prev) => ({
+      ...prev,
+      departments: prev.departments.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Department",
+          "institution",
+          `${updated.code} — ${updated.name}`,
+          `Updated department under ${updated.facultyGroup}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
   const toggleDepartmentActive = (id: string) => {
     const target = state.departments.find((d) => d.id === id);
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "update",
       targetInstitutionId: target.institutionId,
     });
@@ -1128,7 +1215,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   const addProgram = (input: CreateProgramInput): DegreeProgram => {
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "create",
       targetInstitutionId: input.institutionId,
     });
@@ -1150,12 +1237,47 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateProgram = (
+    id: string,
+    input: CreateProgramInput,
+  ): DegreeProgram => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_structure",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateProgramRecord(
+      id,
+      input,
+      state.programs,
+      state.departments,
+    );
+    setState((prev) => ({
+      ...prev,
+      programs: prev.programs.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Degree Program",
+          "institution",
+          `${updated.code} — ${updated.name}`,
+          `${updated.degreeLevel} (${updated.totalSemesters} semesters, ${updated.minCreditHours} credit hrs).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
   const addAcademicSession = (
     input: CreateAcademicSessionInput,
   ): AcademicSession => {
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "create",
       targetInstitutionId: input.institutionId,
     });
@@ -1191,12 +1313,55 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateAcademicSession = (
+    id: string,
+    input: CreateAcademicSessionInput,
+  ): AcademicSession => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_structure",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateAcademicSessionRecord(
+      id,
+      input,
+      state.academicSessions,
+    );
+    setState((prev) => ({
+      ...prev,
+      academicSessions: prev.academicSessions.map((item) => {
+        if (item.institutionId !== updated.institutionId) return item;
+        if (item.id === id) return updated;
+        return updated.isCurrent ? { ...item, isCurrent: false } : item;
+      }),
+      institutions: updated.isCurrent
+        ? prev.institutions.map((item) =>
+            item.id === updated.institutionId
+              ? { ...item, activeSession: updated.title }
+              : item,
+          )
+        : prev.institutions,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Academic Session",
+          "institution",
+          updated.title,
+          `Updated session ${updated.code} (${updated.startDate} to ${updated.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
   const setCurrentAcademicSession = (id: string) => {
     const target = state.academicSessions.find((s) => s.id === id);
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "update",
       targetInstitutionId: target.institutionId,
     });
@@ -1228,7 +1393,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   const addSemester = (input: CreateSemesterInput): Semester => {
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "create",
       targetInstitutionId: input.institutionId,
     });
@@ -1250,12 +1415,48 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateSemester = (
+    id: string,
+    input: CreateSemesterInput,
+  ): Semester => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_structure",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateSemesterRecord(
+      id,
+      input,
+      state.semesters,
+      state.academicSessions,
+      state.programs,
+    );
+    setState((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Semester",
+          "institution",
+          updated.title,
+          `Updated semester #${updated.semesterNumber} (${updated.startDate} to ${updated.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
   const transitionSemesterStatus = (id: string, nextStatus: SemesterStatus) => {
     const target = state.semesters.find((s) => s.id === id);
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "update",
       targetInstitutionId: target.institutionId,
     });
@@ -1280,7 +1481,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   const addSection = (input: CreateSectionInput): ClassSection => {
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "create",
       targetInstitutionId: input.institutionId,
     });
@@ -1305,6 +1506,42 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       ],
     }));
     return created;
+  };
+
+  const updateSection = (
+    id: string,
+    input: CreateSectionInput,
+  ): ClassSection => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "college_structure",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateSectionRecord(
+      id,
+      input,
+      state.sections,
+      state.programs,
+      state.academicSessions,
+    );
+    setState((prev) => ({
+      ...prev,
+      sections: prev.sections.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Class Section",
+          "institution",
+          `${updated.name} (${updated.shift})`,
+          `Updated section with capacity ${updated.capacity}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
   };
 
   const submitAdmissionApplication = (
@@ -1378,6 +1615,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         fullName: app.fullName,
         fatherName: app.fatherName,
         cnicOrBForm: app.cnicOrBForm,
+        identityCountry: app.identityCountry ?? "PK",
         dateOfBirth: "2006-01-01",
         gender: app.gender,
         email: app.email,
@@ -1543,6 +1781,35 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const deletePreviousAcademicRecord = (id: string) => {
+    const target = state.previousAcademicRecords.find(
+      (record) => record.id === id,
+    );
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      previousAcademicRecords: prev.previousAcademicRecords.filter(
+        (record) => record.id !== id,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Previous Academic Record",
+          "institution",
+          target.qualificationTitle,
+          `Removed ${target.qualificationTitle} record for student ${target.studentId}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
   const addTransferCredit = (
     input: TransferCreditInput,
   ): TransferCreditRecord => {
@@ -1570,6 +1837,31 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const deleteTransferCredit = (id: string) => {
+    const target = state.transferCredits.find((credit) => credit.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      transferCredits: prev.transferCredits.filter((credit) => credit.id !== id),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Transfer Credit",
+          "institution",
+          target.courseCode,
+          `Removed ${target.courseTitle} (${target.creditHours} Cr.Hrs) for student ${target.studentId}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
   const addStudentDocument = (doc: {
     institutionId: string;
     studentId: string;
@@ -1592,6 +1884,33 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       studentDocuments: [entry, ...prev.studentDocuments],
+    }));
+  };
+
+  const deleteStudentDocument = (id: string) => {
+    const target = state.studentDocuments.find((document) => document.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "admissions_students",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      studentDocuments: prev.studentDocuments.filter(
+        (document) => document.id !== id,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Student Document",
+          "institution",
+          target.title,
+          `Removed ${target.fileName} for student ${target.studentId}.`,
+        ),
+        ...prev.auditEvents,
+      ],
     }));
   };
 
@@ -1620,6 +1939,41 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateCourse = (
+    id: string,
+    input: CreateCourseInput,
+  ): Course => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateCourseRecord(
+      id,
+      input,
+      state.courses,
+      state.departments,
+    );
+    setState((prev) => ({
+      ...prev,
+      courses: prev.courses.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Course",
+          "institution",
+          `${updated.courseCode} — ${updated.title}`,
+          `${updated.creditHours} Cr.Hrs (${updated.theoryCredits} Theory + ${updated.labCredits} Lab).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
   const addStudySchemeEntry = (
     input: CreateStudySchemeInput,
   ): StudySchemeEntry => {
@@ -1641,6 +1995,43 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       studySchemes: [created, ...prev.studySchemes],
     }));
     return created;
+  };
+
+  const updateStudySchemeEntry = (
+    id: string,
+    input: CreateStudySchemeInput,
+  ): StudySchemeEntry => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateStudySchemeEntryRecord(
+      id,
+      input,
+      state.studySchemes,
+      state.programs,
+      state.academicSessions,
+      state.courses,
+    );
+    setState((prev) => ({
+      ...prev,
+      studySchemes: prev.studySchemes.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Study Scheme Entry",
+          "institution",
+          updated.courseId,
+          `Updated program ${updated.programId}, session ${updated.academicSessionId}, semester ${updated.semesterNumber}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
   };
 
   const addCourseOffering = (
@@ -1665,6 +2056,43 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateCourseOffering = (
+    id: string,
+    input: CreateCourseOfferingInput,
+  ): CourseOffering => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateCourseOfferingRecord(
+      id,
+      input,
+      state.courseOfferings,
+      state.courses,
+      state.semesters,
+      state.sections,
+    );
+    setState((prev) => ({
+      ...prev,
+      courseOfferings: prev.courseOfferings.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Course Offering",
+          "institution",
+          id,
+          `Updated offering for course ${updated.courseId} and semester ${updated.semesterId}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
   const allocateTeacherToOffering = (
     input: CreateAllocationInput,
   ): CourseAllocation => {
@@ -1679,7 +2107,13 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       state.courseAllocations,
       state.courseOfferings,
       state.managedUsers,
+      state.employees,
     );
+    const assignedTeacher = input.teacherUserId
+      ? state.managedUsers.find((item) => item.id === input.teacherUserId)
+          ?.fullName
+      : state.employees.find((item) => item.id === input.teacherEmployeeId)
+          ?.fullName;
     setState((prev) => ({
       ...prev,
       courseAllocations: [created, ...prev.courseAllocations],
@@ -1689,12 +2123,71 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           "Allocated Teacher to Course",
           "institution",
           created.courseOfferingId,
-          `Assigned teacher ${created.teacherUserId}.`,
+          `Assigned teacher ${assignedTeacher ?? "faculty employee"}.`,
         ),
         ...prev.auditEvents,
       ],
     }));
     return created;
+  };
+
+  const updateTeacherAllocation = (
+    id: string,
+    input: CreateAllocationInput,
+  ): CourseAllocation => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateAllocationRecord(
+      id,
+      input,
+      state.courseAllocations,
+      state.courseOfferings,
+      state.managedUsers,
+      state.employees,
+    );
+    const assignedTeacher = input.teacherUserId
+      ? state.managedUsers.find((item) => item.id === input.teacherUserId)
+          ?.fullName
+      : state.employees.find((item) => item.id === input.teacherEmployeeId)
+          ?.fullName;
+    setState((prev) => ({
+      ...prev,
+      courseAllocations: prev.courseAllocations.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Course Teacher Allocation",
+          "institution",
+          updated.courseOfferingId,
+          `Assigned teacher ${assignedTeacher ?? "faculty employee"}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
+  const deleteTeacherAllocation = (id: string) => {
+    const target = state.courseAllocations.find((allocation) => allocation.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    setState((prev) => ({
+      ...prev,
+      courseAllocations: prev.courseAllocations.filter(
+        (allocation) => allocation.id !== id,
+      ),
+    }));
   };
 
   const transitionCourseOfferingStatus = (
@@ -1748,6 +2241,42 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       timetableSlots: [created, ...prev.timetableSlots],
     }));
     return created;
+  };
+
+  const updateTimetableSlot = (
+    id: string,
+    input: CreateTimetableSlotInput,
+  ): TimetableSlot => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "academics",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateTimetableSlotRecord(
+      id,
+      input,
+      state.timetableSlots,
+      state.courseOfferings,
+      state.courseAllocations,
+    );
+    setState((prev) => ({
+      ...prev,
+      timetableSlots: prev.timetableSlots.map((item) =>
+        item.id === id ? updated : item,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Timetable Slot",
+          "institution",
+          id,
+          `${updated.startTime} to ${updated.endTime} in ${updated.roomLabel}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
   };
 
   const updateGradingPolicy = (input: UpdateGradingPolicyInput) => {
@@ -1814,6 +2343,112 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateExamination = (
+    input: UpdateExaminationInput,
+  ): Examination => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateExaminationRecord(
+      input,
+      state.examinations,
+      state.semesters,
+      state.gradingPolicies,
+      state.assessments,
+      state.results,
+    );
+    setState((prev) => ({
+      ...prev,
+      examinations: prev.examinations.map((exam) =>
+        exam.id === updated.id ? updated : exam,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Examination",
+          "institution",
+          updated.title,
+          `${updated.examType} (${updated.startDate} to ${updated.endDate}).`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
+  const deleteExamination = (id: string) => {
+    const target = state.examinations.find((exam) => exam.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+
+    const assessmentIds = new Set(
+      state.assessments
+        .filter((assessment) => assessment.examinationId === id)
+        .map((assessment) => assessment.id),
+    );
+    const markIds = new Set(
+      state.marks
+        .filter((mark) => assessmentIds.has(mark.assessmentId))
+        .map((mark) => mark.id),
+    );
+    const resultIds = new Set(
+      state.results
+        .filter((result) => result.examinationId === id)
+        .map((result) => result.id),
+    );
+    const hasCorrection = state.resultCorrections.some(
+      (correction) =>
+        (correction.markId !== null && markIds.has(correction.markId)) ||
+        (correction.resultId !== null && resultIds.has(correction.resultId)),
+    );
+
+    if (
+      ["verified", "published", "locked"].includes(target.status) ||
+      state.marks.some(
+        (mark) =>
+          assessmentIds.has(mark.assessmentId) &&
+          ["verified", "locked"].includes(mark.verificationStatus),
+      ) ||
+      state.results.some(
+        (result) =>
+          result.examinationId === id && result.status !== "compiled",
+      ) ||
+      hasCorrection
+    ) {
+      throw new Error(
+        "Verified, published, locked, or corrected examination records cannot be deleted.",
+      );
+    }
+
+    setState((prev) => ({
+      ...prev,
+      examinations: prev.examinations.filter((exam) => exam.id !== id),
+      assessments: prev.assessments.filter(
+        (assessment) => assessment.examinationId !== id,
+      ),
+      marks: prev.marks.filter((mark) => !assessmentIds.has(mark.assessmentId)),
+      results: prev.results.filter((result) => result.examinationId !== id),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Examination",
+          "institution",
+          target.title,
+          "Removed the examination and its draft marks and compiled results.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
   const transitionExaminationStatus = (id: string, nextStatus: ExamStatus) => {
     const target = state.examinations.find((e) => e.id === id);
     if (!target) return;
@@ -1864,6 +2499,148 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const addAssessments = (
+    inputs: CreateAssessmentInput[],
+  ): Assessment[] => {
+    const institutionId = inputs[0]?.institutionId;
+    if (!institutionId || inputs.some((item) => item.institutionId !== institutionId)) {
+      throw new Error("Assessment components must belong to one selected college.");
+    }
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "create",
+      targetInstitutionId: institutionId,
+    });
+    const created = createAssessmentRecords(
+      inputs,
+      state.assessments,
+      state.examinations,
+      state.courseOfferings,
+    );
+    setState((prev) => ({
+      ...prev,
+      assessments: [...created, ...prev.assessments],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Added Assessment Template",
+          "institution",
+          created[0]?.title ?? "Assessment Template",
+          `Added ${created.length} assessment components from the course distribution.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return created;
+  };
+
+  const updateAssessment = (
+    input: UpdateAssessmentInput,
+  ): Assessment => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateAssessmentRecord(
+      input,
+      state.assessments,
+      state.examinations,
+      state.courseOfferings,
+      state.marks,
+      state.results,
+    );
+    setState((prev) => ({
+      ...prev,
+      assessments: prev.assessments.map((assessment) =>
+        assessment.id === updated.id ? updated : assessment,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Assessment Component",
+          "institution",
+          updated.title,
+          `Updated ${updated.componentType}: ${updated.weightagePct}% weightage, ${updated.maxMarks} max marks.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
+  const deleteAssessment = (id: string) => {
+    const target = state.assessments.find((assessment) => assessment.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+
+    const exam = state.examinations.find(
+      (item) => item.id === target.examinationId,
+    );
+    const markIds = new Set(
+      state.marks
+        .filter((mark) => mark.assessmentId === id)
+        .map((mark) => mark.id),
+    );
+    const resultIds = new Set(
+      state.results
+        .filter((result) => result.examinationId === target.examinationId)
+        .map((result) => result.id),
+    );
+    const hasCorrection = state.resultCorrections.some(
+      (correction) =>
+        (correction.markId !== null && markIds.has(correction.markId)) ||
+        (correction.resultId !== null && resultIds.has(correction.resultId)),
+    );
+
+    if (
+      (exam && ["verified", "published", "locked"].includes(exam.status)) ||
+      state.marks.some(
+        (mark) =>
+          mark.assessmentId === id &&
+          ["verified", "locked"].includes(mark.verificationStatus),
+      ) ||
+      state.results.some(
+        (result) =>
+          result.examinationId === target.examinationId &&
+          result.status !== "compiled",
+      ) ||
+      hasCorrection
+    ) {
+      throw new Error(
+        "Assessment components linked to verified, published, locked, or corrected records cannot be deleted.",
+      );
+    }
+
+    setState((prev) => ({
+      ...prev,
+      assessments: prev.assessments.filter(
+        (assessment) => assessment.id !== id,
+      ),
+      marks: prev.marks.filter((mark) => mark.assessmentId !== id),
+      results: prev.results.filter(
+        (result) => result.examinationId !== target.examinationId,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Assessment Component",
+          "institution",
+          target.title,
+          "Removed the assessment, its draft marks, and compiled results for re-compilation.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
   const saveMarkEntry = (input: UpsertMarkEntryInput): MarkEntry => {
     assertTenantPermission({
       actor: state.user,
@@ -1888,6 +2665,75 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       };
     });
     return entry;
+  };
+
+  const deleteMarkEntry = (id: string) => {
+    const target = state.marks.find((mark) => mark.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "examinations",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    if (
+      target.verificationStatus === "verified" ||
+      target.verificationStatus === "locked" ||
+      state.resultCorrections.some(
+        (correction) => correction.markId === target.id,
+      )
+    ) {
+      throw new Error(
+        "Verified, locked, or corrected marks cannot be deleted. Use the Result Correction workflow.",
+      );
+    }
+
+    const assessment = state.assessments.find(
+      (item) => item.id === target.assessmentId,
+    );
+    const examination = state.examinations.find(
+      (item) => item.id === assessment?.examinationId,
+    );
+    const examinationId = assessment?.examinationId;
+    const compiledResults = examinationId
+      ? state.results.filter(
+          (result) => result.examinationId === examinationId,
+        )
+      : [];
+    if (
+      (examination &&
+        ["verified", "published", "locked"].includes(examination.status)) ||
+      compiledResults.some((result) => result.status !== "compiled") ||
+      state.resultCorrections.some(
+        (correction) =>
+          correction.resultId !== null &&
+          compiledResults.some((result) => result.id === correction.resultId),
+      )
+    ) {
+      throw new Error(
+        "Marks linked to verified, published, locked, or corrected results cannot be deleted.",
+      );
+    }
+
+    setState((prev) => ({
+      ...prev,
+      marks: prev.marks.filter((mark) => mark.id !== id),
+      results: examinationId
+        ? prev.results.filter(
+            (result) => result.examinationId !== examinationId,
+          )
+        : prev.results,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Draft Marks",
+          "institution",
+          target.id,
+          "Removed the mark entry and invalidated compiled results for re-compilation.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
   };
 
   const transitionMarkVerification = (
@@ -2012,6 +2858,42 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           "institution",
           exam.title,
           `All compiled results for "${exam.title}" marked as ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const deleteCompiledResult = (id: string) => {
+    const target = state.results.find((result) => result.id === id);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "results_transcripts",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    if (
+      target.status !== "compiled" ||
+      state.resultCorrections.some(
+        (correction) => correction.resultId === target.id,
+      )
+    ) {
+      throw new Error(
+        "Only unverified compiled results without corrections can be deleted.",
+      );
+    }
+
+    setState((prev) => ({
+      ...prev,
+      results: prev.results.filter((result) => result.id !== id),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Compiled Result",
+          "institution",
+          target.id,
+          "Removed an unverified compiled result; it can be regenerated from marks.",
         ),
         ...prev.auditEvents,
       ],
@@ -2376,12 +3258,43 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   const markStudentAttendance = (
     input: MarkStudentAttendanceInput,
   ): AttendanceRecord[] => {
-    assertTenantPermission({
-      actor: state.user,
-      module: "attendance",
-      action: "create",
-      targetInstitutionId: input.institutionId,
-    });
+    const hasExistingEntries = input.entries.some((entry) =>
+      state.attendanceRecords.some(
+        (record) =>
+          record.institutionId === input.institutionId &&
+          record.subjectType === "student" &&
+          record.attendanceDate === input.attendanceDate &&
+          record.studentId === entry.studentId &&
+          record.courseOfferingId === input.courseOfferingId,
+      ),
+    );
+    const hasNewEntries = input.entries.some(
+      (entry) =>
+        !state.attendanceRecords.some(
+          (record) =>
+            record.institutionId === input.institutionId &&
+            record.subjectType === "student" &&
+            record.attendanceDate === input.attendanceDate &&
+            record.studentId === entry.studentId &&
+            record.courseOfferingId === input.courseOfferingId,
+        ),
+    );
+    if (hasNewEntries) {
+      assertTenantPermission({
+        actor: state.user,
+        module: "attendance",
+        action: "create",
+        targetInstitutionId: input.institutionId,
+      });
+    }
+    if (hasExistingEntries) {
+      assertTenantPermission({
+        actor: state.user,
+        module: "attendance",
+        action: "update",
+        targetInstitutionId: input.institutionId,
+      });
+    }
     const nextRecords = markStudentAttendanceBatch({
       input,
       existingRecords: state.attendanceRecords,
@@ -2395,7 +3308,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       auditEvents: [
         makeAuditEvent(
           prev.user,
-          "Marked Student Attendance",
+          hasExistingEntries ? "Updated Student Attendance" : "Marked Student Attendance",
           "institution",
           input.courseOfferingId,
           `Recorded ${input.entries.length} student attendance entries for ${input.attendanceDate}.`,
@@ -2424,16 +3337,64 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         ...params,
         records: prev.attendanceRecords,
       }),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          params.locked ? "Locked Student Attendance" : "Unlocked Student Attendance",
+          "institution",
+          params.courseOfferingId,
+          `${params.locked ? "Locked" : "Unlocked"} attendance for ${params.attendanceDate}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const deleteAttendanceRecord = (recordId: string) => {
+    const target = state.attendanceRecords.find(
+      (record) => record.id === recordId,
+    );
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "attendance",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    const nextRecords = removeAttendanceRecord(
+      recordId,
+      state.attendanceRecords,
+    );
+    setState((prev) => ({
+      ...prev,
+      attendanceRecords: nextRecords,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Attendance Record",
+          "institution",
+          recordId,
+          `Removed ${target.subjectType} attendance for ${target.attendanceDate}.`,
+        ),
+        ...prev.auditEvents,
+      ],
     }));
   };
 
   const markEmployeeAttendance = (
     input: MarkEmployeeAttendanceInput,
   ): AttendanceRecord[] => {
+    const existing = state.attendanceRecords.find(
+      (record) =>
+        record.institutionId === input.institutionId &&
+        record.subjectType === "employee" &&
+        record.attendanceDate === input.attendanceDate &&
+        record.employeeId === input.employeeId,
+    );
     assertTenantPermission({
       actor: state.user,
       module: "attendance",
-      action: "create",
+      action: existing ? "update" : "create",
       targetInstitutionId: input.institutionId,
     });
     const nextRecords = markEmployeeAttendanceRecord({
@@ -2445,6 +3406,16 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       attendanceRecords: nextRecords,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          existing ? "Updated Staff Attendance" : "Marked Staff Attendance",
+          "institution",
+          input.employeeId,
+          `${existing ? "Updated" : "Marked"} staff attendance as ${input.status} for ${input.attendanceDate}.`,
+        ),
+        ...prev.auditEvents,
+      ],
     }));
     return nextRecords;
   };
@@ -2467,7 +3438,8 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       employees: [employee, ...prev.employees],
       employeeServiceHistory: [historyEntry, ...prev.employeeServiceHistory],
       institutions: prev.institutions.map((inst) =>
-        inst.id === employee.institutionId
+        inst.id === employee.institutionId &&
+        employee.employeeType === "faculty"
           ? { ...inst, facultyCount: inst.facultyCount + 1 }
           : inst,
       ),
@@ -2483,6 +3455,116 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       ],
     }));
     return employee;
+  };
+
+  const updateEmployee = (
+    employeeId: string,
+    input: CreateEmployeeInput,
+  ) => {
+    const target = state.employees.find((employee) => employee.id === employeeId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    if (
+      input.employeeType !== "faculty" &&
+      state.courseAllocations.some(
+        (allocation) => allocation.teacherEmployeeId === employeeId,
+      )
+    ) {
+      throw new Error(
+        "Remove this employee's course allocations before changing them from faculty to staff.",
+      );
+    }
+    const updatedEmployee = updateEmployeeRecord({
+      employee: target,
+      input,
+      existingEmployees: state.employees,
+      departments: state.departments,
+    });
+    const facultyCountDelta =
+      Number(updatedEmployee.employeeType === "faculty") -
+      Number(target.employeeType === "faculty");
+    setState((prev) => ({
+      ...prev,
+      employees: prev.employees.map((employee) =>
+        employee.id === employeeId ? updatedEmployee : employee,
+      ),
+      institutions: prev.institutions.map((institution) =>
+        institution.id === target.institutionId && facultyCountDelta !== 0
+          ? {
+              ...institution,
+              facultyCount: Math.max(
+                0,
+                institution.facultyCount + facultyCountDelta,
+              ),
+            }
+          : institution,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Employee Record",
+          "institution",
+          `${updatedEmployee.employeeCode} — ${updatedEmployee.fullName}`,
+          "Updated faculty/staff profile details.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const deleteEmployee = (employeeId: string) => {
+    const target = state.employees.find((employee) => employee.id === employeeId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "delete",
+      targetInstitutionId: target.institutionId,
+    });
+    if (
+      state.courseAllocations.some(
+        (allocation) => allocation.teacherEmployeeId === employeeId,
+      )
+    ) {
+      throw new Error(
+        "Remove this employee's course allocations before deleting their profile.",
+      );
+    }
+    const nextEmployees = removeEmployeeRecord({
+      employeeId,
+      employees: state.employees,
+      attendanceRecords: state.attendanceRecords,
+      leaveRequests: state.leaveRequests,
+      salaryRecords: state.salaryRecords,
+    });
+    setState((prev) => ({
+      ...prev,
+      employees: nextEmployees,
+      institutions: prev.institutions.map((institution) =>
+        institution.id === target.institutionId &&
+        target.employeeType === "faculty"
+          ? {
+              ...institution,
+              facultyCount: Math.max(0, institution.facultyCount - 1),
+            }
+          : institution,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Employee Record",
+          "institution",
+          `${target.employeeCode} — ${target.fullName}`,
+          "Deleted faculty/staff profile. Service history remains archived.",
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
   };
 
   const changeEmployeeStatus = (
@@ -2903,13 +3985,21 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "delete",
       targetInstitutionId: target.institutionId,
     });
     setState((prev) => ({
       ...prev,
       departments: prev.departments.filter((d) => d.id !== id),
+      institutions: prev.institutions.map((item) =>
+        item.id === target.institutionId
+          ? {
+              ...item,
+              departmentsCount: Math.max(0, item.departmentsCount - 1),
+            }
+          : item,
+      ),
       auditEvents: [
         makeAuditEvent(
           prev.user,
@@ -2928,7 +4018,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "delete",
       targetInstitutionId: target.institutionId,
     });
@@ -2953,7 +4043,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "delete",
       targetInstitutionId: target.institutionId,
     });
@@ -2968,7 +4058,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "delete",
       targetInstitutionId: target.institutionId,
     });
@@ -2983,7 +4073,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     if (!target) return;
     assertTenantPermission({
       actor: state.user,
-      module: "academics",
+      module: "college_structure",
       action: "delete",
       targetInstitutionId: target.institutionId,
     });
@@ -3005,6 +4095,14 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       students: prev.students.filter((s) => s.id !== id),
+      institutions: prev.institutions.map((institution) =>
+        institution.id === target.institutionId
+          ? {
+              ...institution,
+              studentsCount: Math.max(0, institution.studentsCount - 1),
+            }
+          : institution,
+      ),
       studentStatusHistory: prev.studentStatusHistory.filter(
         (h) => h.studentId !== id,
       ),
@@ -3038,6 +4136,16 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       admissionApplications: prev.admissionApplications.filter((a) => a.id !== id),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Deleted Admission Application",
+          "institution",
+          target.applicationNo,
+          `Removed application for ${target.fullName}.`,
+        ),
+        ...prev.auditEvents,
+      ],
     }));
   };
 
@@ -3145,34 +4253,54 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         saveInstitutionSettings,
         updateInstitutionLogo,
         addDepartment,
+        updateDepartment,
         toggleDepartmentActive,
         addProgram,
+        updateProgram,
         addAcademicSession,
+        updateAcademicSession,
         setCurrentAcademicSession,
         addSemester,
+        updateSemester,
         transitionSemesterStatus,
         addSection,
+        updateSection,
         submitAdmissionApplication,
         reviewAdmissionApplication,
         registerStudent,
         changeStudentStatus,
         addPreviousAcademicRecord,
+        deletePreviousAcademicRecord,
         addTransferCredit,
+        deleteTransferCredit,
         addStudentDocument,
+        deleteStudentDocument,
         addCourse,
+        updateCourse,
         addStudySchemeEntry,
+        updateStudySchemeEntry,
         addCourseOffering,
+        updateCourseOffering,
         transitionCourseOfferingStatus,
         allocateTeacherToOffering,
+        updateTeacherAllocation,
         addTimetableSlot,
+        updateTimetableSlot,
         updateGradingPolicy,
         addExamination,
+        updateExamination,
+        deleteExamination,
         transitionExaminationStatus,
         addAssessment,
+        addAssessments,
+        updateAssessment,
+        deleteAssessment,
         saveMarkEntry,
+        deleteMarkEntry,
         transitionMarkVerification,
         compileResultsForExam,
         transitionExamResultsStatus,
+        deleteCompiledResult,
         applyResultCorrection,
         addFeeStructure,
         toggleFeeStructureActive,
@@ -3185,8 +4313,11 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         recordFeePayment,
         markStudentAttendance,
         setAttendanceSessionLock,
+        deleteAttendanceRecord,
         markEmployeeAttendance,
         addEmployee,
+        updateEmployee,
+        deleteEmployee,
         changeEmployeeStatus,
         submitLeaveRequest,
         reviewLeaveRequest,
@@ -3217,6 +4348,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         deleteCourse,
         deleteStudySchemeEntry,
         deleteCourseOffering,
+        deleteTeacherAllocation,
         deleteTimetableSlot,
         deleteManagedUser,
       }}

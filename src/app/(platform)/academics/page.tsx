@@ -6,6 +6,7 @@ import {
   CalendarClock,
   GraduationCap,
   Layers,
+  Pencil,
   Plus,
   Printer,
   Trash2,
@@ -23,6 +24,14 @@ import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
 import { cn } from "@/lib/utils/cn";
 
 type AcademicTab = "courses" | "schemes" | "offerings" | "timetable";
+
+interface TeacherOption {
+  value: string;
+  kind: "user" | "employee";
+  id: string;
+  fullName: string;
+  designation: string;
+}
 
 const DAY_LABELS: Record<number, string> = {
   1: "Monday",
@@ -43,20 +52,27 @@ export default function AcademicsPage() {
     semesters,
     sections,
     managedUsers,
+    employees,
     courses,
     studySchemes,
     courseOfferings,
     courseAllocations,
     timetableSlots,
     addCourse,
+    updateCourse,
     addStudySchemeEntry,
+    updateStudySchemeEntry,
     addCourseOffering,
+    updateCourseOffering,
     transitionCourseOfferingStatus,
     allocateTeacherToOffering,
+    updateTeacherAllocation,
     addTimetableSlot,
+    updateTimetableSlot,
     deleteCourse,
     deleteStudySchemeEntry,
     deleteCourseOffering,
+    deleteTeacherAllocation,
     deleteTimetableSlot,
   } = useErp();
 
@@ -73,6 +89,11 @@ export default function AcademicsPage() {
     : (user.institutionId ?? selectedInstitutionId);
 
   const [tab, setTab] = useState<AcademicTab>("courses");
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
+  const [editingSchemeId, setEditingSchemeId] = useState<string | null>(null);
+  const [editingOfferingId, setEditingOfferingId] = useState<string | null>(null);
+  const [editingAllocationId, setEditingAllocationId] = useState<string | null>(null);
+  const [editingTimetableSlotId, setEditingTimetableSlotId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -98,8 +119,10 @@ export default function AcademicsPage() {
   const [offCourseId, setOffCourseId] = useState("");
   const [offSemesterId, setOffSemesterId] = useState("");
   const [offSectionId, setOffSectionId] = useState("");
+  const [offMaxMarks, setOffMaxMarks] = useState("100");
   const [allocOfferingId, setAllocOfferingId] = useState("");
   const [allocTeacherId, setAllocTeacherId] = useState("");
+  const [allocIsPrimary, setAllocIsPrimary] = useState(true);
 
   // Timetable form
   const [ttOfferingId, setTtOfferingId] = useState("");
@@ -138,12 +161,151 @@ export default function AcademicsPage() {
   const scopedTimetable = timetableSlots.filter(
     (t) => t.institutionId === activeInstitutionId,
   );
-  const scopedTeachers = managedUsers.filter(
+  const scopedTeacherUsers = managedUsers.filter(
     (u) =>
       u.institutionId === activeInstitutionId &&
       u.isActive &&
       (u.roles.includes("teacher") || u.roles.includes("hod")),
   );
+  const linkedTeacherUserIds = new Set(
+    scopedTeacherUsers.map((teacher) => teacher.id),
+  );
+  const teacherOptions: TeacherOption[] = [
+    ...scopedTeacherUsers.map((teacher) => ({
+      value: `user:${teacher.id}`,
+      kind: "user" as const,
+      id: teacher.id,
+      fullName: teacher.fullName,
+      designation: teacher.designation,
+    })),
+    ...employees
+      .filter(
+        (employee) =>
+          employee.institutionId === activeInstitutionId &&
+          employee.employeeType === "faculty" &&
+          employee.status === "active" &&
+          (!employee.userId || !linkedTeacherUserIds.has(employee.userId)),
+      )
+      .map((employee) => ({
+        value: `employee:${employee.id}`,
+        kind: "employee" as const,
+        id: employee.id,
+        fullName: employee.fullName,
+        designation: employee.designation,
+      })),
+  ];
+
+  const startEditingCourse = (id: string) => {
+    const course = scopedCourses.find((item) => item.id === id);
+    if (!course) return;
+    setEditingCourseId(id);
+    setCrsDeptId(course.departmentId);
+    setCrsCode(course.courseCode);
+    setCrsTitle(course.title);
+    setTheoryCr(String(course.theoryCredits));
+    setLabCr(String(course.labCredits));
+    setPrereqId(course.prerequisiteCourseId ?? "");
+    setFeedback(null);
+  };
+
+  const startEditingScheme = (id: string) => {
+    const entry = scopedSchemes.find((item) => item.id === id);
+    if (!entry) return;
+    setEditingSchemeId(id);
+    setSsProgramId(entry.programId);
+    setSsSessionId(entry.academicSessionId);
+    setSsSemester(String(entry.semesterNumber));
+    setSsCourseId(entry.courseId);
+    setSsElective(entry.isElective);
+    setFeedback(null);
+  };
+
+  const startEditingOffering = (id: string) => {
+    const offering = scopedOfferings.find((item) => item.id === id);
+    if (!offering) return;
+    setEditingOfferingId(id);
+    setOffCourseId(offering.courseId);
+    setOffSemesterId(offering.semesterId);
+    setOffSectionId(offering.sectionId ?? "");
+    setOffMaxMarks(String(offering.maxMarks));
+    setFeedback(null);
+  };
+
+  const startEditingAllocation = (id: string) => {
+    const allocation = scopedAllocations.find((item) => item.id === id);
+    if (!allocation) return;
+    setEditingAllocationId(id);
+    setAllocOfferingId(allocation.courseOfferingId);
+    setAllocTeacherId(
+      allocation.teacherUserId
+        ? `user:${allocation.teacherUserId}`
+        : allocation.teacherEmployeeId
+          ? `employee:${allocation.teacherEmployeeId}`
+          : "",
+    );
+    setAllocIsPrimary(allocation.isPrimary);
+    setFeedback(null);
+  };
+
+  const startEditingTimetableSlot = (id: string) => {
+    const slot = scopedTimetable.find((item) => item.id === id);
+    if (!slot) return;
+    setEditingTimetableSlotId(id);
+    setTtOfferingId(slot.courseOfferingId);
+    setTtDay(String(slot.dayOfWeek));
+    setTtStart(slot.startTime);
+    setTtEnd(slot.endTime);
+    setTtRoom(slot.roomLabel);
+    setFeedback(null);
+  };
+
+  const cancelCourseEdit = () => {
+    setEditingCourseId(null);
+    setCrsDeptId("");
+    setCrsCode("");
+    setCrsTitle("");
+    setTheoryCr("3");
+    setLabCr("0");
+    setPrereqId("");
+  };
+
+  const cancelSchemeEdit = () => {
+    setEditingSchemeId(null);
+    setSsProgramId("");
+    setSsSessionId("");
+    setSsSemester("1");
+    setSsCourseId("");
+    setSsElective(false);
+  };
+
+  const cancelOfferingEdit = () => {
+    setEditingOfferingId(null);
+    setOffCourseId("");
+    setOffSemesterId("");
+    setOffSectionId("");
+    setOffMaxMarks("100");
+  };
+
+  const cancelAllocationEdit = () => {
+    setEditingAllocationId(null);
+    setAllocOfferingId("");
+    setAllocTeacherId("");
+    setAllocIsPrimary(true);
+  };
+
+  const cancelTimetableEdit = () => {
+    setEditingTimetableSlotId(null);
+    setTtOfferingId("");
+    setTtDay("1");
+    setTtStart("09:00");
+    setTtEnd("10:30");
+    setTtRoom("");
+  };
+
+  const handleDeleteAllocation = (id: string) => {
+    deleteTeacherAllocation(id);
+    if (editingAllocationId === id) cancelAllocationEdit();
+  };
 
   const handleAddCourse = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,18 +326,22 @@ export default function AcademicsPage() {
       return;
     }
     try {
-      const created = addCourse(parsed.data);
+      const created = editingCourseId
+        ? updateCourse(editingCourseId, parsed.data)
+        : addCourse(parsed.data);
+      const wasEditing = Boolean(editingCourseId);
+      setEditingCourseId(null);
       setCrsCode("");
       setCrsTitle("");
       setPrereqId("");
       setFeedback({
         type: "success",
-        text: `Course ${created.courseCode} — ${created.title} (${created.creditHours} Cr.Hrs) added.`,
+        text: `Course ${created.courseCode} — ${created.title} (${created.creditHours} Cr.Hrs) ${wasEditing ? "updated" : "added"}.`,
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to add course.",
+        text: err instanceof Error ? err.message : "Unable to save course.",
       });
     }
   };
@@ -198,15 +364,23 @@ export default function AcademicsPage() {
       return;
     }
     try {
-      addStudySchemeEntry(parsed.data);
+      if (editingSchemeId) {
+        updateStudySchemeEntry(editingSchemeId, parsed.data);
+      } else {
+        addStudySchemeEntry(parsed.data);
+      }
+      const wasEditing = Boolean(editingSchemeId);
+      cancelSchemeEdit();
       setFeedback({
         type: "success",
-        text: "Course added to program study scheme.",
+        text: wasEditing
+          ? "Study scheme entry updated."
+          : "Course added to program study scheme.",
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to map course.",
+        text: err instanceof Error ? err.message : "Unable to save study scheme entry.",
       });
     }
   };
@@ -218,7 +392,7 @@ export default function AcademicsPage() {
       courseId: offCourseId || scopedCourses[0]?.id || "",
       semesterId: offSemesterId || scopedSemesters[0]?.id || "",
       sectionId: offSectionId || null,
-      maxMarks: 100,
+      maxMarks: offMaxMarks,
     });
     if (!parsed.success) {
       setFeedback({
@@ -228,23 +402,38 @@ export default function AcademicsPage() {
       return;
     }
     try {
-      addCourseOffering(parsed.data);
-      setFeedback({ type: "success", text: "Course offering opened." });
+      if (editingOfferingId) {
+        updateCourseOffering(editingOfferingId, parsed.data);
+      } else {
+        addCourseOffering(parsed.data);
+      }
+      const wasEditing = Boolean(editingOfferingId);
+      cancelOfferingEdit();
+      setFeedback({
+        type: "success",
+        text: wasEditing ? "Course offering updated." : "Course offering opened.",
+      });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Unable to open offering.",
+        text: err instanceof Error ? err.message : "Unable to save offering.",
       });
     }
   };
 
   const handleAllocateTeacher = (e: React.FormEvent) => {
     e.preventDefault();
+    const selectedTeacher =
+      teacherOptions.find((teacher) => teacher.value === allocTeacherId) ??
+      teacherOptions[0];
     const parsed = createAllocationSchema.safeParse({
       institutionId: activeInstitutionId,
       courseOfferingId: allocOfferingId || scopedOfferings[0]?.id || "",
-      teacherUserId: allocTeacherId || scopedTeachers[0]?.id || "",
-      isPrimary: true,
+      teacherUserId:
+        selectedTeacher?.kind === "user" ? selectedTeacher.id : undefined,
+      teacherEmployeeId:
+        selectedTeacher?.kind === "employee" ? selectedTeacher.id : undefined,
+      isPrimary: allocIsPrimary,
     });
     if (!parsed.success) {
       setFeedback({
@@ -254,15 +443,23 @@ export default function AcademicsPage() {
       return;
     }
     try {
-      allocateTeacherToOffering(parsed.data);
+      if (editingAllocationId) {
+        updateTeacherAllocation(editingAllocationId, parsed.data);
+      } else {
+        allocateTeacherToOffering(parsed.data);
+      }
+      const wasEditing = Boolean(editingAllocationId);
+      cancelAllocationEdit();
       setFeedback({
         type: "success",
-        text: "Teacher allocated to course offering.",
+        text: wasEditing
+          ? "Teacher allocation updated."
+          : "Teacher allocated to course offering.",
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Allocation failed.",
+        text: err instanceof Error ? err.message : "Unable to save teacher allocation.",
       });
     }
   };
@@ -285,16 +482,21 @@ export default function AcademicsPage() {
       return;
     }
     try {
-      addTimetableSlot(parsed.data);
-      setTtRoom("");
+      if (editingTimetableSlotId) {
+        updateTimetableSlot(editingTimetableSlotId, parsed.data);
+      } else {
+        addTimetableSlot(parsed.data);
+      }
+      const wasEditing = Boolean(editingTimetableSlotId);
+      cancelTimetableEdit();
       setFeedback({
         type: "success",
-        text: `Scheduled ${DAY_LABELS[Number(ttDay)]} ${ttStart}–${ttEnd} in ${parsed.data.roomLabel}.`,
+        text: `${wasEditing ? "Updated" : "Scheduled"} ${DAY_LABELS[Number(ttDay)]} ${ttStart}–${ttEnd} in ${parsed.data.roomLabel}.`,
       });
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Timetable clash detected.",
+        text: err instanceof Error ? err.message : "Unable to save timetable slot.",
       });
     }
   };
@@ -313,20 +515,28 @@ export default function AcademicsPage() {
         </div>
 
         {isSuperAdmin && (
-          <select
-            value={activeInstitutionId}
-            onChange={(e) => {
-              setSelectedInstitutionId(e.target.value);
-              setFeedback(null);
-            }}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
-          >
-            {institutions.map((inst) => (
-              <option key={inst.id} value={inst.id}>
-                {inst.code} — {inst.name}
-              </option>
-            ))}
-          </select>
+          <label className="block text-[11px] font-semibold text-slate-600">
+            Active College
+            <select
+              value={activeInstitutionId}
+              onChange={(e) => {
+                setSelectedInstitutionId(e.target.value);
+                cancelCourseEdit();
+                cancelSchemeEdit();
+                cancelOfferingEdit();
+                cancelAllocationEdit();
+                cancelTimetableEdit();
+                setFeedback(null);
+              }}
+              className="mt-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+            >
+              {institutions.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.code} — {inst.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 
@@ -393,25 +603,28 @@ export default function AcademicsPage() {
 
       {tab === "courses" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editingCourseId !== null)) && (
             <form
               onSubmit={handleAddCourse}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Add Course / Subject
+                {editingCourseId ? "Edit Course / Subject" : "Add Course / Subject"}
               </h2>
-              <select
-                value={crsDeptId || scopedDepartments[0]?.id || ""}
-                onChange={(e) => setCrsDeptId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-              >
-                {scopedDepartments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.code} — {d.name}
-                  </option>
-                ))}
-              </select>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Department
+                <select
+                  value={crsDeptId || scopedDepartments[0]?.id || ""}
+                  onChange={(e) => setCrsDeptId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                >
+                  {scopedDepartments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.code} — {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <input
                 type="text"
                 value={crsCode}
@@ -452,32 +665,54 @@ export default function AcademicsPage() {
                   />
                 </div>
               </div>
-              <select
-                value={prereqId}
-                onChange={(e) => setPrereqId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
-              >
-                <option value="">No Prerequisite</option>
-                {scopedCourses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    Prereq: {c.courseCode} — {c.title}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" />
-                Add Course
-              </button>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Prerequisite Course
+                <select
+                  value={prereqId}
+                  onChange={(e) => setPrereqId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                >
+                  <option value="">No Prerequisite</option>
+                  {scopedCourses
+                    .filter((course) => course.id !== editingCourseId)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Prereq: {c.courseCode} — {c.title}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editingCourseId ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editingCourseId ? "Save Course" : "Add Course"}
+                </button>
+                {editingCourseId && (
+                  <button
+                    type="button"
+                    onClick={cancelCourseEdit}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editingCourseId !== null)
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -487,7 +722,9 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Course Title</th>
                   <th className="px-5 py-3">Credit Hours</th>
                   <th className="px-5 py-3">Prerequisite</th>
-                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -518,16 +755,32 @@ export default function AcademicsPage() {
                       <td className="px-5 py-3.5 text-xs text-slate-500">
                         {prereq ? prereq.courseCode : "—"}
                       </td>
-                      {canDelete && (
+                      {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteCourse(crs.id)}
-                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
-                            title="Delete Course"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex justify-end gap-2">
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingCourse(crs.id)}
+                                className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                                title="Edit Course"
+                                aria-label={`Edit ${crs.courseCode}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteCourse(crs.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Course"
+                                aria-label={`Delete ${crs.courseCode}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -541,57 +794,71 @@ export default function AcademicsPage() {
 
       {tab === "schemes" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editingSchemeId !== null)) && (
             <form
               onSubmit={handleAddStudyScheme}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Map Course to Study Scheme
+                {editingSchemeId
+                  ? "Edit Study Scheme Entry"
+                  : "Map Course to Study Scheme"}
               </h2>
-              <select
-                value={ssProgramId || scopedPrograms[0]?.id || ""}
-                onChange={(e) => setSsProgramId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-              >
-                {scopedPrograms.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {p.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={ssSessionId || scopedSessions[0]?.id || ""}
-                onChange={(e) => setSsSessionId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-              >
-                {scopedSessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </select>
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={16}
-                  value={ssSemester}
-                  onChange={(e) => setSsSemester(e.target.value)}
-                  placeholder="Sem #"
-                  className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
-                />
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Degree Program
                 <select
-                  value={ssCourseId || scopedCourses[0]?.id || ""}
-                  onChange={(e) => setSsCourseId(e.target.value)}
-                  className="col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  value={ssProgramId || scopedPrograms[0]?.id || ""}
+                  onChange={(e) => setSsProgramId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                 >
-                  {scopedCourses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.courseCode} — {c.title}
+                  {scopedPrograms.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} — {p.name}
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Academic Session
+                <select
+                  value={ssSessionId || scopedSessions[0]?.id || ""}
+                  onChange={(e) => setSsSessionId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {scopedSessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                <label className="block text-[10px] font-semibold text-slate-600">
+                  Semester #
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    value={ssSemester}
+                    onChange={(e) => setSsSemester(e.target.value)}
+                    placeholder="e.g. 1"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                  />
+                </label>
+                <label className="col-span-2 block text-[10px] font-semibold text-slate-600">
+                  Course
+                  <select
+                    value={ssCourseId || scopedCourses[0]?.id || ""}
+                    onChange={(e) => setSsCourseId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {scopedCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.courseCode} — {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
               <label className="flex items-center gap-2 text-xs text-slate-700">
                 <input
@@ -602,20 +869,37 @@ export default function AcademicsPage() {
                 />
                 Elective Course
               </label>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" />
-                Add to Study Scheme
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editingSchemeId ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {editingSchemeId ? "Save Scheme Entry" : "Add to Study Scheme"}
+                </button>
+                {editingSchemeId && (
+                  <button
+                    type="button"
+                    onClick={cancelSchemeEdit}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editingSchemeId !== null)
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 px-5 py-3">
@@ -625,6 +909,7 @@ export default function AcademicsPage() {
               <select
                 value={schemeProgramFilter}
                 onChange={(e) => setSchemeProgramFilter(e.target.value)}
+                aria-label="Filter study schemes by program"
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 outline-none focus:border-teal-600"
               >
                 <option value="all">All Programs</option>
@@ -642,7 +927,9 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Semester</th>
                   <th className="px-5 py-3">Course</th>
                   <th className="px-5 py-3">Type</th>
-                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -682,16 +969,32 @@ export default function AcademicsPage() {
                           {entry.isElective ? "Elective" : "Core"}
                         </span>
                       </td>
-                      {canDelete && (
+                      {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteStudySchemeEntry(entry.id)}
-                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
-                            title="Remove from Study Scheme"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex justify-end gap-2">
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingScheme(entry.id)}
+                                className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                                title="Edit Study Scheme Entry"
+                                aria-label={`Edit study scheme ${crs?.courseCode ?? entry.courseId}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteStudySchemeEntry(entry.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Remove from Study Scheme"
+                                aria-label={`Remove ${crs?.courseCode ?? entry.courseId} from study scheme`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -706,97 +1009,162 @@ export default function AcademicsPage() {
       {tab === "offerings" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-4">
-            {canCreate && (
+            {(canCreate || (canUpdate && editingOfferingId !== null)) && (
               <form
                 onSubmit={handleAddOffering}
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
               >
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Open Course Offering
+                  {editingOfferingId ? "Edit Course Offering" : "Open Course Offering"}
                 </h2>
-                <select
-                  value={offCourseId || scopedCourses[0]?.id || ""}
-                  onChange={(e) => setOffCourseId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  {scopedCourses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.courseCode} — {c.title}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={offSemesterId || scopedSemesters[0]?.id || ""}
-                  onChange={(e) => setOffSemesterId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  {scopedSemesters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={offSectionId}
-                  onChange={(e) => setOffSectionId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  <option value="">All Sections / Combined</option>
-                  {scopedSections.map((sec) => (
-                    <option key={sec.id} value={sec.id}>
-                      {sec.name} ({sec.shift})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  className="w-full rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
-                >
-                  Create Offering
-                </button>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Course
+                  <select
+                    value={offCourseId || scopedCourses[0]?.id || ""}
+                    onChange={(e) => setOffCourseId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {scopedCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.courseCode} — {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Semester
+                  <select
+                    value={offSemesterId || scopedSemesters[0]?.id || ""}
+                    onChange={(e) => setOffSemesterId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {scopedSemesters.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Section
+                  <select
+                    value={offSectionId}
+                    onChange={(e) => setOffSectionId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="">All Sections / Combined</option>
+                    {scopedSections.map((sec) => (
+                      <option key={sec.id} value={sec.id}>
+                        {sec.name} ({sec.shift})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    Maximum Marks
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={500}
+                    value={offMaxMarks}
+                    onChange={(e) => setOffMaxMarks(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+                  >
+                    {editingOfferingId ? "Save Offering" : "Create Offering"}
+                  </button>
+                  {editingOfferingId && (
+                    <button
+                      type="button"
+                      onClick={cancelOfferingEdit}
+                      className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </form>
             )}
 
-            {canUpdate && (
+            {(canUpdate || editingAllocationId !== null) && (
               <form
                 onSubmit={handleAllocateTeacher}
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
               >
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                   <GraduationCap className="h-4 w-4 text-teal-600" />
-                  Allocate Teacher
+                  {editingAllocationId
+                    ? "Edit Teacher Allocation"
+                    : "Allocate Teacher"}
                 </h2>
-                <select
-                  value={allocOfferingId || scopedOfferings[0]?.id || ""}
-                  onChange={(e) => setAllocOfferingId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  {scopedOfferings.map((o) => {
-                    const c = scopedCourses.find((cr) => cr.id === o.courseId);
-                    return (
-                      <option key={o.id} value={o.id}>
-                        {c?.courseCode} — {c?.title}
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Course Offering
+                  <select
+                    value={allocOfferingId || scopedOfferings[0]?.id || ""}
+                    onChange={(e) => setAllocOfferingId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {scopedOfferings.map((o) => {
+                      const c = scopedCourses.find((cr) => cr.id === o.courseId);
+                      return (
+                        <option key={o.id} value={o.id}>
+                          {c?.courseCode} — {c?.title}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Teacher
+                  <select
+                    value={allocTeacherId || teacherOptions[0]?.value || ""}
+                    onChange={(e) => setAllocTeacherId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    {teacherOptions.length === 0 ? (
+                      <option value="">
+                        No active teaching faculty — add faculty in HR
                       </option>
-                    );
-                  })}
-                </select>
-                <select
-                  value={allocTeacherId || scopedTeachers[0]?.id || ""}
-                  onChange={(e) => setAllocTeacherId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-                >
-                  {scopedTeachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.fullName} ({t.designation})
-                    </option>
-                  ))}
-                </select>
+                    ) : (
+                      teacherOptions.map((teacher) => (
+                        <option key={teacher.value} value={teacher.value}>
+                          {teacher.fullName} ({teacher.designation})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={allocIsPrimary}
+                    onChange={(e) => setAllocIsPrimary(e.target.checked)}
+                    className="accent-teal-600"
+                  />
+                  Primary teacher
+                </label>
                 <button
                   type="submit"
                   className="w-full rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
-                  Assign Teacher
+                  {editingAllocationId ? "Save Allocation" : "Assign Teacher"}
                 </button>
+                {editingAllocationId && (
+                  <button
+                    type="button"
+                    onClick={cancelAllocationEdit}
+                    className="w-full rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
               </form>
             )}
           </div>
@@ -809,7 +1177,9 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Semester / Section</th>
                   <th className="px-5 py-3">Allocated Teacher(s)</th>
                   <th className="px-5 py-3">Status</th>
-                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -839,15 +1209,47 @@ export default function AcademicsPage() {
                       <td className="px-5 py-3.5 text-xs">
                         {allocs.length > 0 ? (
                           allocs.map((a) => {
-                            const teacher = managedUsers.find(
-                              (u) => u.id === a.teacherUserId,
-                            );
+                            const teacher = a.teacherUserId
+                              ? managedUsers.find(
+                                  (u) => u.id === a.teacherUserId,
+                                )
+                              : employees.find(
+                                  (employee) =>
+                                    employee.id === a.teacherEmployeeId,
+                                );
+                            const teacherName =
+                              teacher?.fullName ??
+                              a.teacherEmployeeId ??
+                              a.teacherUserId ??
+                              "Unassigned teacher";
                             return (
                               <span
                                 key={a.id}
-                                className="mr-1.5 inline-block rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700"
+                                className="mr-1.5 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700"
                               >
-                                {teacher?.fullName ?? a.teacherUserId}
+                                {teacherName}
+                                {canUpdate && (
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditingAllocation(a.id)}
+                                    className="rounded p-0.5 hover:bg-indigo-100"
+                                    title="Edit Teacher Allocation"
+                                    aria-label={`Edit allocation for ${teacherName}`}
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteAllocation(a.id)}
+                                    className="rounded p-0.5 text-rose-700 hover:bg-rose-100"
+                                    title="Remove Teacher Allocation"
+                                    aria-label={`Remove allocation for ${teacherName}`}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                )}
                               </span>
                             );
                           })
@@ -893,16 +1295,32 @@ export default function AcademicsPage() {
                           </span>
                         )}
                       </td>
-                      {canDelete && (
+                      {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteCourseOffering(off.id)}
-                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
-                            title="Delete Offering"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex justify-end gap-2">
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingOffering(off.id)}
+                                className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                                title="Edit Offering"
+                                aria-label={`Edit offering ${crs?.courseCode ?? off.id}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteCourseOffering(off.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Offering"
+                                aria-label={`Delete offering ${crs?.courseCode ?? off.id}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -916,52 +1334,66 @@ export default function AcademicsPage() {
 
       {tab === "timetable" && (
         <div className="grid gap-6 lg:grid-cols-12">
-          {canCreate && (
+          {(canCreate || (canUpdate && editingTimetableSlotId !== null)) && (
             <form
               onSubmit={handleAddTimetableSlot}
               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Schedule Timetable Slot
+                {editingTimetableSlotId
+                  ? "Edit Timetable Slot"
+                  : "Schedule Timetable Slot"}
               </h2>
-              <select
-                value={ttOfferingId || scopedOfferings[0]?.id || ""}
-                onChange={(e) => setTtOfferingId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-              >
-                {scopedOfferings.map((o) => {
-                  const c = scopedCourses.find((cr) => cr.id === o.courseId);
-                  return (
-                    <option key={o.id} value={o.id}>
-                      {c?.courseCode} — {c?.title}
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Course Offering
+                <select
+                  value={ttOfferingId || scopedOfferings[0]?.id || ""}
+                  onChange={(e) => setTtOfferingId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {scopedOfferings.map((o) => {
+                    const c = scopedCourses.find((cr) => cr.id === o.courseId);
+                    return (
+                      <option key={o.id} value={o.id}>
+                        {c?.courseCode} — {c?.title}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Day of Week
+                <select
+                  value={ttDay}
+                  onChange={(e) => setTtDay(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                >
+                  {Object.entries(DAY_LABELS).map(([num, label]) => (
+                    <option key={num} value={num}>
+                      {label}
                     </option>
-                  );
-                })}
-              </select>
-              <select
-                value={ttDay}
-                onChange={(e) => setTtDay(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
-              >
-                {Object.entries(DAY_LABELS).map(([num, label]) => (
-                  <option key={num} value={num}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                  ))}
+                </select>
+              </label>
               <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="time"
-                  value={ttStart}
-                  onChange={(e) => setTtStart(e.target.value)}
-                  className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
-                />
-                <input
-                  type="time"
-                  value={ttEnd}
-                  onChange={(e) => setTtEnd(e.target.value)}
-                  className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
-                />
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Start Time
+                  <input
+                    type="time"
+                    value={ttStart}
+                    onChange={(e) => setTtStart(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                  />
+                </label>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  End Time
+                  <input
+                    type="time"
+                    value={ttEnd}
+                    onChange={(e) => setTtEnd(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
+                  />
+                </label>
               </div>
               <input
                 type="text"
@@ -970,19 +1402,32 @@ export default function AcademicsPage() {
                 placeholder="Room / Lab (e.g. Room 202)"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
               />
-              <button
-                type="submit"
-                className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-              >
-                Add Timetable Slot
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                >
+                  {editingTimetableSlotId ? "Save Slot" : "Add Timetable Slot"}
+                </button>
+                {editingTimetableSlotId && (
+                  <button
+                    type="button"
+                    onClick={cancelTimetableEdit}
+                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
           <div
             className={cn(
               "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs",
-              canCreate ? "lg:col-span-8" : "lg:col-span-12",
+              canCreate || (canUpdate && editingTimetableSlotId !== null)
+                ? "lg:col-span-8"
+                : "lg:col-span-12",
             )}
           >
             <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 px-5 py-3">
@@ -1005,7 +1450,9 @@ export default function AcademicsPage() {
                   <th className="px-5 py-3">Time</th>
                   <th className="px-5 py-3">Course</th>
                   <th className="px-5 py-3">Room</th>
-                  {canDelete && <th className="px-5 py-3 text-right">Action</th>}
+                  {(canUpdate || canDelete) && (
+                    <th className="px-5 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1041,16 +1488,32 @@ export default function AcademicsPage() {
                           {slot.roomLabel}
                         </span>
                       </td>
-                      {canDelete && (
+                      {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteTimetableSlot(slot.id)}
-                            className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
-                            title="Delete Timetable Slot"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex justify-end gap-2">
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => startEditingTimetableSlot(slot.id)}
+                                className="rounded-lg bg-teal-50 p-1.5 text-teal-700 hover:bg-teal-100"
+                                title="Edit Timetable Slot"
+                                aria-label={`Edit timetable slot ${slot.dayOfWeek} ${slot.startTime}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteTimetableSlot(slot.id)}
+                                className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                                title="Delete Timetable Slot"
+                                aria-label={`Delete timetable slot ${slot.dayOfWeek} ${slot.startTime}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>

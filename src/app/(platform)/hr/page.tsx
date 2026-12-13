@@ -7,8 +7,10 @@ import {
   CalendarOff,
   CheckCircle2,
   History,
+  Pencil,
   Plus,
   Printer,
+  Trash2,
   UserPlus,
   XCircle,
 } from "lucide-react";
@@ -25,6 +27,10 @@ import type {
   LeaveType,
 } from "@/features/attendance-hr/types";
 import { useErp } from "@/features/platform/erp-context";
+import {
+  formatPakistaniIdentityNumber,
+  type IdentityCountry,
+} from "@/lib/pakistan-identity";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
 import { cn, formatCurrencyPkr, formatShortDate } from "@/lib/utils/cn";
 
@@ -40,6 +46,8 @@ export default function HrPayrollPage() {
     leaveRequests,
     salaryRecords,
     addEmployee,
+    updateEmployee,
+    deleteEmployee,
     changeEmployeeStatus,
     submitLeaveRequest,
     reviewLeaveRequest,
@@ -51,6 +59,7 @@ export default function HrPayrollPage() {
   const isSuperAdmin = roles.includes("platform_super_admin");
   const canCreateHr = hasModulePermission(user, "hr_payroll", "create");
   const canUpdateHr = hasModulePermission(user, "hr_payroll", "update");
+  const canDeleteHr = hasModulePermission(user, "hr_payroll", "delete");
   const canApproveHr = hasModulePermission(user, "hr_payroll", "approve");
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
@@ -87,6 +96,8 @@ export default function HrPayrollPage() {
   const [empCode, setEmpCode] = useState("");
   const [empName, setEmpName] = useState("");
   const [empCnic, setEmpCnic] = useState("");
+  const [empIdentityCountry, setEmpIdentityCountry] =
+    useState<IdentityCountry>("PK");
   const [empEmail, setEmpEmail] = useState("");
   const [empPhone, setEmpPhone] = useState("");
   const [empDesignation, setEmpDesignation] = useState("");
@@ -99,8 +110,34 @@ export default function HrPayrollPage() {
   // Service History & Status modal
   const [selectedEmployee, setSelectedEmployee] =
     useState<EmployeeRecord | null>(null);
+  const [editingEmployee, setEditingEmployee] =
+    useState<EmployeeRecord | null>(null);
   const [nextEmpStatus, setNextEmpStatus] = useState<EmployeeStatus>("active");
   const [statusNote, setStatusNote] = useState("");
+
+  function updateEditingEmployee<Key extends keyof EmployeeRecord>(
+    key: Key,
+    value: EmployeeRecord[Key],
+  ) {
+    setEditingEmployee((current) =>
+      current ? { ...current, [key]: value } : current,
+    );
+  }
+
+  function updateEditingIdentityCountry(country: IdentityCountry) {
+    setEditingEmployee((current) =>
+      current
+        ? {
+            ...current,
+            identityCountry: country,
+            cnic:
+              country === "PK"
+                ? formatPakistaniIdentityNumber(current.cnic)
+                : current.cnic,
+          }
+        : current,
+    );
+  }
 
   // Leave form
   const [lvEmpId, setLvEmpId] = useState("");
@@ -136,6 +173,7 @@ export default function HrPayrollPage() {
       departmentId: empDeptId || null,
       employeeCode: empCode,
       fullName: empName,
+      identityCountry: empIdentityCountry,
       cnic: empCnic,
       email: empEmail,
       phone: empPhone,
@@ -160,6 +198,7 @@ export default function HrPayrollPage() {
       setEmpCode("");
       setEmpName("");
       setEmpCnic("");
+      setEmpIdentityCountry("PK");
       setEmpEmail("");
       setEmpPhone("");
       setEmpDesignation("");
@@ -185,6 +224,56 @@ export default function HrPayrollPage() {
       type: "success",
       text: `Updated service status for ${selectedEmployee.fullName}.`,
     });
+  };
+
+  const handleUpdateEmployee = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingEmployee) return;
+    setFeedback(null);
+    const parsed = createEmployeeSchema.safeParse(editingEmployee);
+    if (!parsed.success) {
+      setFeedback({
+        type: "error",
+        text: parsed.error.issues[0]?.message ?? "Invalid employee details.",
+      });
+      return;
+    }
+    try {
+      updateEmployee(editingEmployee.id, parsed.data);
+      setFeedback({
+        type: "success",
+        text: `Updated ${editingEmployee.fullName}'s profile.`,
+      });
+      setEditingEmployee(null);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update employee.",
+      });
+    }
+  };
+
+  const handleDeleteEmployee = (employee: EmployeeRecord) => {
+    if (
+      !window.confirm(
+        `Delete ${employee.fullName} (${employee.employeeCode})?`,
+      )
+    ) {
+      return;
+    }
+    setFeedback(null);
+    try {
+      deleteEmployee(employee.id);
+      setFeedback({
+        type: "success",
+        text: `Deleted ${employee.fullName}'s profile.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to delete employee.",
+      });
+    }
   };
 
   const handleSubmitLeave = (e: React.FormEvent) => {
@@ -268,18 +357,21 @@ export default function HrPayrollPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           {isSuperAdmin && (
-            <select
-              aria-label="Select college for HR"
-              value={activeInstitutionId}
-              onChange={(e) => setSelectedInstitutionId(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800"
-            >
-              {institutions.map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.code} — {inst.name}
-                </option>
-              ))}
-            </select>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <span>College</span>
+              <select
+                aria-label="Select college for HR"
+                value={activeInstitutionId}
+                onChange={(e) => setSelectedInstitutionId(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800"
+              >
+                {institutions.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.code} — {inst.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           <button
             type="button"
@@ -409,98 +501,171 @@ export default function HrPayrollPage() {
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <input
-                  type="text"
-                  required
-                  placeholder="Code (e.g., QGC-FAC-004)"
-                  value={empCode}
-                  onChange={(e) => setEmpCode(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="Full Name"
-                  value={empName}
-                  onChange={(e) => setEmpName(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="CNIC (54400-...)"
-                  value={empCnic}
-                  onChange={(e) => setEmpCnic(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
-                />
-                <input
-                  type="email"
-                  required
-                  placeholder="Email"
-                  value={empEmail}
-                  onChange={(e) => setEmpEmail(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="Phone (+92 ...)"
-                  value={empPhone}
-                  onChange={(e) => setEmpPhone(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="Designation (e.g., Lecturer CS)"
-                  value={empDesignation}
-                  onChange={(e) => setEmpDesignation(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                />
-                <select
-                  value={empType}
-                  onChange={(e) => setEmpType(e.target.value as EmployeeType)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Employee Code
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., QGC-FAC-004"
+                    value={empCode}
+                    onChange={(e) => setEmpCode(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
+                  />
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Full Name
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., Ayesha Khan"
+                    value={empName}
+                    onChange={(e) => setEmpName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  />
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Identity Country
+                  <select
+                    value={empIdentityCountry}
+                    onChange={(e) => {
+                      const country = e.target.value as IdentityCountry;
+                      setEmpIdentityCountry(country);
+                      if (country === "PK") {
+                        setEmpCnic(formatPakistaniIdentityNumber(empCnic));
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+                  >
+                    <option value="PK">Pakistan</option>
+                    <option value="OTHER">Other country</option>
+                  </select>
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  {empIdentityCountry === "PK" ? "CNIC" : "National ID / Passport"}
+                  <input
+                    type="text"
+                    required
+                    inputMode={empIdentityCountry === "PK" ? "numeric" : "text"}
+                    maxLength={empIdentityCountry === "PK" ? 15 : undefined}
+                    placeholder={
+                      empIdentityCountry === "PK"
+                        ? "e.g., 54400-1234567-1"
+                        : "Enter national ID or passport number"
+                    }
+                    value={empCnic}
+                    onChange={(e) =>
+                      setEmpCnic(
+                        empIdentityCountry === "PK"
+                          ? formatPakistaniIdentityNumber(e.target.value)
+                          : e.target.value,
+                      )
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
+                  />
+                  {empIdentityCountry === "PK" && (
+                    <span className="mt-1 block text-[10px] text-slate-500">
+                      Enter 13 digits; hyphens are added automatically.
+                    </span>
+                  )}
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Email Address
+                  <input
+                    type="email"
+                    required
+                    placeholder="e.g., name@college.edu.pk"
+                    value={empEmail}
+                    onChange={(e) => setEmpEmail(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  />
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Phone Number
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., +92 300 1234567"
+                    value={empPhone}
+                    onChange={(e) => setEmpPhone(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  />
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Job Title / Designation
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., Lecturer in Computer Science"
+                    value={empDesignation}
+                    onChange={(e) => setEmpDesignation(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  />
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Employee Type
+                  <select
+                    value={empType}
+                    onChange={(e) => setEmpType(e.target.value as EmployeeType)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  >
+                    <option value="faculty">Faculty</option>
+                    <option value="staff">Staff</option>
+                    <option value="administration">Administration</option>
+                  </select>
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Department
+                  <select
+                    value={empDeptId}
+                    onChange={(e) => setEmpDeptId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  >
+                    <option value="">General / No Department</option>
+                    {scopedDepartments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.code} — {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Highest Qualification
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., MS, M.Phil, PhD"
+                    value={empQual}
+                    onChange={(e) => setEmpQual(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  />
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Joining Date
+                  <input
+                    type="date"
+                    value={empJoining}
+                    onChange={(e) => setEmpJoining(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  />
+                </label>
+                <label
+                  className="block text-[11px] font-medium text-slate-700"
+                  title="Enter the employee's base monthly salary before allowances and deductions."
                 >
-                  <option value="faculty">Faculty</option>
-                  <option value="staff">Staff</option>
-                  <option value="administration">Administration</option>
-                </select>
-                <select
-                  value={empDeptId}
-                  onChange={(e) => setEmpDeptId(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                >
-                  <option value="">General / No Dept</option>
-                  {scopedDepartments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.code} — {d.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  required
-                  placeholder="Highest Qualification"
-                  value={empQual}
-                  onChange={(e) => setEmpQual(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                />
-                <input
-                  type="date"
-                  value={empJoining}
-                  onChange={(e) => setEmpJoining(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                />
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  placeholder="Base Salary (PKR)"
-                  value={empSalary}
-                  onChange={(e) => setEmpSalary(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800 tabular-nums"
-                />
+                  Base Monthly Salary (PKR)
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    placeholder="e.g., 95,000"
+                    value={empSalary}
+                    onChange={(e) => setEmpSalary(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800 tabular-nums"
+                  />
+                  <span className="mt-1 block text-[10px] text-slate-500">
+                    Enter the monthly base amount before allowances or deductions.
+                  </span>
+                </label>
                 <button
                   type="submit"
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
@@ -523,7 +688,7 @@ export default function HrPayrollPage() {
                   <th className="px-4 py-3 text-right font-semibold">Base Salary</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="no-print px-4 py-3 text-right font-semibold">
-                    Service History
+                    Actions
                   </th>
                 </tr>
               </thead>
@@ -557,17 +722,41 @@ export default function HrPayrollPage() {
                         </span>
                       </td>
                       <td className="no-print px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedEmployee(emp);
-                            setNextEmpStatus(emp.status);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          <History className="h-3.5 w-3.5" />
-                          History
-                        </button>
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedEmployee(emp);
+                              setNextEmpStatus(emp.status);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <History className="h-3.5 w-3.5" />
+                            History
+                          </button>
+                          {canUpdateHr && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingEmployee({ ...emp })}
+                              className="rounded-lg bg-sky-50 p-1.5 text-sky-700 hover:bg-sky-100"
+                              title="Edit employee"
+                              aria-label={`Edit ${emp.fullName}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {canDeleteHr && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEmployee(emp)}
+                              className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                              title="Delete employee"
+                              aria-label={`Delete ${emp.fullName}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -761,41 +950,57 @@ export default function HrPayrollPage() {
               <h2 className="text-base font-bold text-slate-900">
                 Prepare Monthly Salary Slip
               </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Base salary comes from the employee record; enter any extra monthly allowances and deductions below.
+              </p>
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-5">
-                <select
-                  value={effectiveSalaryEmpId}
-                  onChange={(e) => setSalEmpId(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 sm:col-span-2"
-                >
-                  {scopedEmployees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.fullName} (Base {formatCurrencyPkr(emp.baseSalaryPkr)})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="date"
-                  value={salMonth}
-                  onChange={(e) => setSalMonth(e.target.value.slice(0, 8) + "01")}
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="Allowances (PKR)"
-                  value={salAllowances}
-                  onChange={(e) => setSalAllowances(e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800 tabular-nums"
-                />
-                <div className="flex gap-2">
+                <label className="block text-[11px] font-medium text-slate-700 sm:col-span-2">
+                  Employee
+                  <select
+                    value={effectiveSalaryEmpId}
+                    onChange={(e) => setSalEmpId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                  >
+                    {scopedEmployees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.fullName} (Base {formatCurrencyPkr(emp.baseSalaryPkr)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Salary Month
+                  <input
+                    type="date"
+                    aria-label="Salary month"
+                    value={salMonth}
+                    onChange={(e) => setSalMonth(e.target.value.slice(0, 8) + "01")}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
+                  />
+                </label>
+                <label className="block text-[11px] font-medium text-slate-700">
+                  Allowances (PKR)
                   <input
                     type="number"
                     min={0}
-                    placeholder="Deductions"
-                    value={salDeductions}
-                    onChange={(e) => setSalDeductions(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800 tabular-nums"
+                    placeholder="e.g., 10,000"
+                    value={salAllowances}
+                    onChange={(e) => setSalAllowances(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800 tabular-nums"
                   />
+                </label>
+                <div className="flex items-end gap-2">
+                  <label className="block min-w-0 flex-1 text-[11px] font-medium text-slate-700">
+                    Deductions (PKR)
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="e.g., 2,500"
+                      value={salDeductions}
+                      onChange={(e) => setSalDeductions(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800 tabular-nums"
+                    />
+                  </label>
                   <button
                     type="submit"
                     className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 hover:bg-teal-700"
@@ -933,27 +1138,33 @@ export default function HrPayrollPage() {
                   Update Employment Status
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <select
-                    value={nextEmpStatus}
-                    onChange={(e) =>
-                      setNextEmpStatus(e.target.value as EmployeeStatus)
-                    }
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                  >
-                    <option value="active">Active</option>
-                    <option value="on_leave">On Leave</option>
-                    <option value="resigned">Resigned</option>
-                    <option value="retired">Retired</option>
-                    <option value="terminated">Terminated</option>
-                  </select>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Service record note..."
-                    value={statusNote}
-                    onChange={(e) => setStatusNote(e.target.value)}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-                  />
+                  <label className="block text-[11px] font-medium text-slate-700">
+                    New Employment Status
+                    <select
+                      value={nextEmpStatus}
+                      onChange={(e) =>
+                        setNextEmpStatus(e.target.value as EmployeeStatus)
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                    >
+                      <option value="active">Active</option>
+                      <option value="on_leave">On Leave</option>
+                      <option value="resigned">Resigned</option>
+                      <option value="retired">Retired</option>
+                      <option value="terminated">Terminated</option>
+                    </select>
+                  </label>
+                  <label className="block text-[11px] font-medium text-slate-700">
+                    Service Change Note
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g., Promoted to Senior Lecturer"
+                      value={statusNote}
+                      onChange={(e) => setStatusNote(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                    />
+                  </label>
                 </div>
                 <div className="flex justify-end">
                   <button
@@ -966,6 +1177,270 @@ export default function HrPayrollPage() {
               </form>
             )}
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(editingEmployee)}
+        onClose={() => setEditingEmployee(null)}
+        title={`Edit Faculty / Staff — ${editingEmployee?.fullName ?? ""}`}
+        subtitle="Update employee profile details. Employment status is managed through service history."
+      >
+        {editingEmployee && (
+          <form
+            onSubmit={handleUpdateEmployee}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+          >
+            <label className="block text-[11px] font-medium text-slate-700">
+              Employee Code
+              <input
+                type="text"
+                required
+                aria-label="Employee code"
+                placeholder="e.g., QGC-FAC-004"
+                value={editingEmployee.employeeCode}
+                onChange={(e) =>
+                  updateEditingEmployee("employeeCode", e.target.value)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Full Name
+              <input
+                type="text"
+                required
+                aria-label="Full name"
+                placeholder="e.g., Ayesha Khan"
+                value={editingEmployee.fullName}
+                onChange={(e) =>
+                  updateEditingEmployee("fullName", e.target.value)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Identity Country
+              <select
+                value={editingEmployee.identityCountry ?? "PK"}
+                onChange={(e) =>
+                  updateEditingIdentityCountry(
+                    e.target.value as IdentityCountry,
+                  )
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+              >
+                <option value="PK">Pakistan</option>
+                <option value="OTHER">Other country</option>
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              {(editingEmployee.identityCountry ?? "PK") === "PK"
+                ? "CNIC"
+                : "National ID / Passport"}
+              <input
+                type="text"
+                required
+                inputMode={
+                  (editingEmployee.identityCountry ?? "PK") === "PK"
+                    ? "numeric"
+                    : "text"
+                }
+                maxLength={
+                  (editingEmployee.identityCountry ?? "PK") === "PK"
+                    ? 15
+                    : undefined
+                }
+                aria-label="Identity number"
+                placeholder={
+                  (editingEmployee.identityCountry ?? "PK") === "PK"
+                    ? "e.g., 54400-1234567-1"
+                    : "Enter national ID or passport number"
+                }
+                value={editingEmployee.cnic}
+                onChange={(e) =>
+                  updateEditingEmployee(
+                    "cnic",
+                    (editingEmployee.identityCountry ?? "PK") === "PK"
+                      ? formatPakistaniIdentityNumber(e.target.value)
+                      : e.target.value,
+                  )
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
+              />
+              {(editingEmployee.identityCountry ?? "PK") === "PK" && (
+                <span className="mt-1 block text-[10px] text-slate-500">
+                  Enter 13 digits; hyphens are added automatically.
+                </span>
+              )}
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Email Address
+              <input
+                type="email"
+                required
+                aria-label="Email"
+                placeholder="e.g., name@college.edu.pk"
+                value={editingEmployee.email}
+                onChange={(e) => updateEditingEmployee("email", e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Phone Number
+              <input
+                type="text"
+                required
+                aria-label="Phone"
+                placeholder="e.g., +92 300 1234567"
+                value={editingEmployee.phone}
+                onChange={(e) => updateEditingEmployee("phone", e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Job Title / Designation
+              <input
+                type="text"
+                required
+                aria-label="Designation"
+                placeholder="e.g., Lecturer in Computer Science"
+                value={editingEmployee.designation}
+                onChange={(e) =>
+                  updateEditingEmployee("designation", e.target.value)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Employee Type
+              <select
+                aria-label="Employee type"
+                value={editingEmployee.employeeType}
+                onChange={(e) =>
+                  updateEditingEmployee(
+                    "employeeType",
+                    e.target.value as EmployeeType,
+                  )
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              >
+                <option value="faculty">Faculty</option>
+                <option value="staff">Staff</option>
+                <option value="administration">Administration</option>
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Department
+              <select
+                aria-label="Department"
+                value={editingEmployee.departmentId ?? ""}
+                onChange={(e) =>
+                  updateEditingEmployee("departmentId", e.target.value || null)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              >
+                <option value="">General / No Department</option>
+                {scopedDepartments.map((department) => (
+                  <option key={department.id} value={department.id}>
+                    {department.code} — {department.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Highest Qualification
+              <input
+                type="text"
+                required
+                aria-label="Highest qualification"
+                placeholder="e.g., MS, M.Phil, PhD"
+                value={editingEmployee.qualification}
+                onChange={(e) =>
+                  updateEditingEmployee("qualification", e.target.value)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Specialization
+              <input
+                type="text"
+                aria-label="Specialization"
+                placeholder="e.g., Artificial Intelligence"
+                value={editingEmployee.specialization ?? ""}
+                onChange={(e) =>
+                  updateEditingEmployee("specialization", e.target.value || null)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Experience (Years)
+              <input
+                type="number"
+                min={0}
+                max={60}
+                aria-label="Experience in years"
+                value={editingEmployee.experienceYears}
+                onChange={(e) =>
+                  updateEditingEmployee("experienceYears", Number(e.target.value))
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Joining Date
+              <input
+                type="date"
+                aria-label="Joining date"
+                value={editingEmployee.joiningDate}
+                onChange={(e) =>
+                  updateEditingEmployee("joiningDate", e.target.value)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-slate-700">
+              Base Monthly Salary (PKR)
+              <input
+                type="number"
+                min={0}
+                aria-label="Base salary in PKR"
+                title="Monthly base salary before allowances and deductions."
+                value={editingEmployee.baseSalaryPkr}
+                onChange={(e) =>
+                  updateEditingEmployee("baseSalaryPkr", Number(e.target.value))
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800 tabular-nums"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={editingEmployee.isVisiting}
+                onChange={(e) =>
+                  updateEditingEmployee("isVisiting", e.target.checked)
+                }
+              />
+              Visiting employee
+            </label>
+            <div className="flex justify-end gap-2 sm:col-span-2">
+              <button
+                type="button"
+                onClick={() => setEditingEmployee(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

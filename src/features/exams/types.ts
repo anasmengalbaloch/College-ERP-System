@@ -9,9 +9,12 @@ export interface GradingScaleRule {
   maxPercentage: number;
   letterGrade: string;
   gradePoint: number;
+  gradePointIncrement?: number;
   isPassing: boolean;
   remarks?: string;
 }
+
+export type PercentageRounding = "two_decimals" | "nearest_integer";
 
 export interface GradingPolicy {
   id: string;
@@ -20,9 +23,12 @@ export interface GradingPolicy {
   name: string;
   cgpaScale: number;
   passingPercentage: number;
+  percentageRounding?: PercentageRounding;
   repeatCourseRule: RepeatCourseRule;
   includeTransferInCgpa: boolean;
   requireSeparateMidFinalPass: boolean;
+  reportMarksOnTranscript?: boolean;
+  promotionCgpaBySemester?: number[];
   isActive: boolean;
   scaleRules: GradingScaleRule[];
 }

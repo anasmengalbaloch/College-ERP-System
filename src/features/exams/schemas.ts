@@ -23,6 +23,12 @@ export const createExaminationSchema = z
 
 export type CreateExaminationInput = z.infer<typeof createExaminationSchema>;
 
+export const updateExaminationSchema = createExaminationSchema.extend({
+  examinationId: z.string().min(1),
+});
+
+export type UpdateExaminationInput = z.infer<typeof updateExaminationSchema>;
+
 export const createAssessmentSchema = z
   .object({
     institutionId: z.string().min(1),
@@ -49,6 +55,12 @@ export const createAssessmentSchema = z
   });
 
 export type CreateAssessmentInput = z.infer<typeof createAssessmentSchema>;
+
+export const updateAssessmentSchema = createAssessmentSchema.extend({
+  assessmentId: z.string().min(1),
+});
+
+export type UpdateAssessmentInput = z.infer<typeof updateAssessmentSchema>;
 
 export const upsertMarkEntrySchema = z.object({
   institutionId: z.string().min(1),

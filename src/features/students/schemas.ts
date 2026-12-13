@@ -1,13 +1,32 @@
 import { z } from "zod";
+import { isValidPakistaniIdentityNumber } from "@/lib/pakistan-identity";
+
+const identityDetails = {
+  identityCountry: z.enum(["PK", "OTHER"]).default("PK"),
+  cnicOrBForm: z.string().trim().min(1, "Enter a CNIC / B-Form number."),
+};
+
+function validateIdentityNumber(
+  data: { identityCountry: "PK" | "OTHER"; cnicOrBForm: string },
+  ctx: z.RefinementCtx,
+) {
+  if (
+    data.identityCountry === "PK" &&
+    !isValidPakistaniIdentityNumber(data.cnicOrBForm)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["cnicOrBForm"],
+      message: "Enter all 13 CNIC / B-Form digits (e.g. 54400-1234567-1).",
+    });
+  }
+}
 
 export const admissionApplicationSchema = z.object({
   institutionId: z.string().min(1, "Select a college"),
   fullName: z.string().trim().min(3, "Applicant full name is required"),
   fatherName: z.string().trim().min(3, "Father/Guardian name is required"),
-  cnicOrBForm: z
-    .string()
-    .trim()
-    .min(13, "Enter valid CNIC / B-Form (e.g. 54400-1234567-1)"),
+  ...identityDetails,
   email: z.string().trim().email("Enter a valid email address"),
   phone: z.string().trim().min(7, "Enter a valid phone number"),
   gender: z.enum(["male", "female", "other"]),
@@ -20,7 +39,7 @@ export const admissionApplicationSchema = z.object({
   previousInstitution: z.string().trim().optional(),
   previousMarksObtained: z.coerce.number().min(0),
   previousMarksTotal: z.coerce.number().min(1),
-});
+}).superRefine(validateIdentityNumber);
 
 export type AdmissionApplicationInput = z.infer<
   typeof admissionApplicationSchema
@@ -30,10 +49,7 @@ export const registerStudentSchema = z.object({
   institutionId: z.string().min(1, "Select a college"),
   fullName: z.string().trim().min(3, "Student full name is required"),
   fatherName: z.string().trim().min(3, "Father/Guardian name is required"),
-  cnicOrBForm: z
-    .string()
-    .trim()
-    .min(13, "Enter valid CNIC / B-Form (e.g. 54400-1234567-1)"),
+  ...identityDetails,
   dateOfBirth: z.string().min(4, "Date of birth is required"),
   gender: z.enum(["male", "female", "other"]),
   email: z.string().trim().email("Enter a valid email address"),
@@ -48,7 +64,7 @@ export const registerStudentSchema = z.object({
   sectionId: z.string().nullable(),
   isTransferStudent: z.boolean().default(false),
   previousInstitution: z.string().trim().optional(),
-});
+}).superRefine(validateIdentityNumber);
 
 export type RegisterStudentInput = z.infer<typeof registerStudentSchema>;
 

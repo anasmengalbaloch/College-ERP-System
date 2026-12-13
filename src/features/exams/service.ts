@@ -5,11 +5,14 @@ import type {
   CreateAssessmentInput,
   CreateExaminationInput,
   ResultCorrectionInput,
+  UpdateAssessmentInput,
+  UpdateExaminationInput,
   UpdateGradingPolicyInput,
   UpsertMarkEntryInput,
 } from "./schemas";
 import type {
   Assessment,
+  AssessmentComponentType,
   CompiledResult,
   ExamStatus,
   Examination,
@@ -27,11 +30,18 @@ function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+function roundPercentage(value: number, policy: GradingPolicy): number {
+  const boundedPercentage = round2(Math.max(0, Math.min(100, value)));
+  return policy.percentageRounding === "nearest_integer"
+    ? Math.floor(boundedPercentage + 0.5)
+    : boundedPercentage;
+}
+
 export function resolveGradeFromPolicy(
   percentage: number,
   policy: GradingPolicy,
 ): { letterGrade: string; gradePoint: number; isPassing: boolean } {
-  const pct = round2(Math.max(0, Math.min(100, percentage)));
+  const pct = roundPercentage(percentage, policy);
   if (pct < policy.passingPercentage) {
     return { letterGrade: "F", gradePoint: 0, isPassing: false };
   }
@@ -40,8 +50,9 @@ export function resolveGradeFromPolicy(
     (a, b) => b.minPercentage - a.minPercentage,
   );
   const matched =
-    sortedRules.find((rule) => pct >= rule.minPercentage) ??
-    sortedRules[sortedRules.length - 1];
+    sortedRules.find(
+      (rule) => pct >= rule.minPercentage && pct <= rule.maxPercentage,
+    );
 
   if (!matched) {
     return { letterGrade: "F", gradePoint: 0, isPassing: false };
@@ -49,7 +60,10 @@ export function resolveGradeFromPolicy(
 
   return {
     letterGrade: matched.letterGrade,
-    gradePoint: matched.gradePoint,
+    gradePoint: round2(
+      matched.gradePoint +
+        (pct - matched.minPercentage) * (matched.gradePointIncrement ?? 0),
+    ),
     isPassing: matched.isPassing,
   };
 }
@@ -103,6 +117,65 @@ export function createExaminationRecord(
   };
 }
 
+export function updateExaminationRecord(
+  input: UpdateExaminationInput,
+  examinations: Examination[],
+  semesters: Semester[],
+  policies: GradingPolicy[],
+  assessments: Assessment[],
+  results: CompiledResult[],
+): Examination {
+  const existing = examinations.find(
+    (exam) =>
+      exam.id === input.examinationId &&
+      exam.institutionId === input.institutionId,
+  );
+  if (!existing) {
+    throw new Error("Examination not found in this college.");
+  }
+  if (["verified", "published", "locked"].includes(existing.status)) {
+    throw new Error("Verified, published, or locked examinations cannot be edited.");
+  }
+  const hasExamRecords =
+    assessments.some((assessment) => assessment.examinationId === existing.id) ||
+    results.some((result) => result.examinationId === existing.id);
+  if (
+    hasExamRecords &&
+    (input.semesterId !== existing.semesterId ||
+      input.gradingPolicyId !== existing.gradingPolicyId)
+  ) {
+    throw new Error(
+      "Semester and grading policy cannot change after assessments are added.",
+    );
+  }
+
+  const validSemester = semesters.some(
+    (semester) =>
+      semester.id === input.semesterId &&
+      semester.institutionId === input.institutionId,
+  );
+  const validPolicy = policies.some(
+    (policy) =>
+      policy.id === input.gradingPolicyId &&
+      policy.institutionId === input.institutionId,
+  );
+  if (!validSemester || !validPolicy) {
+    throw new Error(
+      "Semester and grading policy must belong to the selected college.",
+    );
+  }
+
+  return {
+    ...existing,
+    semesterId: input.semesterId,
+    gradingPolicyId: input.gradingPolicyId,
+    title: input.title.trim(),
+    examType: input.examType,
+    startDate: input.startDate,
+    endDate: input.endDate,
+  };
+}
+
 export function transitionExaminationStatusRecord(
   exam: Examination,
   nextStatus: ExamStatus,
@@ -142,8 +215,13 @@ export function createAssessmentRecord(
       "Examination and course offering must belong to the same college.",
     );
   }
-  if (exam.status === "locked") {
-    throw new Error("Cannot add assessments to a locked examination.");
+  if (exam.semesterId !== offering.semesterId) {
+    throw new Error("The course offering must belong to the examination semester.");
+  }
+  if (["verified", "published", "locked"].includes(exam.status)) {
+    throw new Error(
+      "Cannot add assessments to a verified, published, or locked examination.",
+    );
   }
 
   const currentWeightage = existing
@@ -172,6 +250,101 @@ export function createAssessmentRecord(
     passingMarks: input.passingMarks,
     examDate: input.examDate,
   };
+}
+
+export function createAssessmentRecords(
+  inputs: CreateAssessmentInput[],
+  existing: Assessment[],
+  examinations: Examination[],
+  offerings: CourseOffering[],
+): Assessment[] {
+  if (inputs.length === 0) {
+    throw new Error("No assessment components were selected.");
+  }
+  const created: Assessment[] = [];
+  for (const input of inputs) {
+    created.push(
+      createAssessmentRecord(
+        input,
+        [...existing, ...created],
+        examinations,
+        offerings,
+      ),
+    );
+  }
+  return created;
+}
+
+export function updateAssessmentRecord(
+  input: UpdateAssessmentInput,
+  existing: Assessment[],
+  examinations: Examination[],
+  offerings: CourseOffering[],
+  marks: MarkEntry[],
+  results: CompiledResult[],
+): Assessment {
+  const current = existing.find(
+    (assessment) =>
+      assessment.id === input.assessmentId &&
+      assessment.institutionId === input.institutionId,
+  );
+  if (!current) {
+    throw new Error("Assessment not found in this college.");
+  }
+  if (marks.some((mark) => mark.assessmentId === current.id)) {
+    throw new Error("Assessments with entered marks cannot be edited.");
+  }
+  if (
+    results.some((result) => result.examinationId === current.examinationId)
+  ) {
+    throw new Error("Assessments linked to compiled results cannot be edited.");
+  }
+
+  const updated = createAssessmentRecord(
+    input,
+    existing.filter((assessment) => assessment.id !== current.id),
+    examinations,
+    offerings,
+  );
+  return { ...updated, id: current.id };
+}
+
+export function getAssessmentPresets(
+  course: Pick<Course, "labCredits">,
+): Array<{
+  componentType: AssessmentComponentType;
+  title: string;
+  maxMarks: number;
+  weightagePct: number;
+  passingMarks: number;
+}> {
+  const distribution: Array<{
+    componentType: AssessmentComponentType;
+    title: string;
+    marks: number;
+  }> =
+    course.labCredits > 0
+      ? [
+          { componentType: "midterm", title: "Midterm", marks: 20 },
+          { componentType: "final", title: "Final", marks: 40 },
+          { componentType: "practical", title: "Lab Practical", marks: 25 },
+          { componentType: "quiz", title: "Quizzes", marks: 5 },
+          { componentType: "assignment", title: "Assignments", marks: 10 },
+        ]
+      : [
+          { componentType: "midterm", title: "Midterm", marks: 30 },
+          { componentType: "final", title: "Final", marks: 40 },
+          { componentType: "quiz", title: "Quizzes", marks: 15 },
+          { componentType: "assignment", title: "Assignments", marks: 15 },
+        ];
+
+  return distribution.map(({ componentType, title, marks }) => ({
+    componentType,
+    title,
+    maxMarks: marks,
+    weightagePct: marks,
+    passingMarks: Math.ceil(marks / 2),
+  }));
 }
 
 export function upsertMarkEntryRecord(
@@ -460,7 +633,10 @@ export function compileExaminationResults(params: {
 
       if (totalMax <= 0 || totalWeightage <= 0) continue;
 
-      const percentage = round2((weightedContribution / totalWeightage) * 100);
+      const percentage = roundPercentage(
+        (weightedContribution / totalWeightage) * 100,
+        policy,
+      );
       const resolved = failedMandatoryComponent
         ? { letterGrade: "F", gradePoint: 0, isPassing: false }
         : resolveGradeFromPolicy(percentage, policy);

@@ -4,6 +4,7 @@ import {
   MOCK_ACADEMIC_SESSIONS,
   MOCK_DEPARTMENTS,
   MOCK_PROGRAMS,
+  MOCK_SECTIONS,
   MOCK_SEMESTERS,
 } from "@/features/college-structure/mock-data";
 import {
@@ -20,8 +21,16 @@ import {
   createStudySchemeEntryRecord,
   createTimetableSlotRecord,
   transitionCourseOfferingStatusRecord,
+  updateAllocationRecord,
+  updateCourseOfferingRecord,
+  updateCourseRecord,
+  updateStudySchemeEntryRecord,
+  updateTimetableSlotRecord,
 } from "@/features/academics/service";
 import { MOCK_MANAGED_USERS } from "@/features/users/mock-data";
+import { MOCK_EMPLOYEES } from "@/features/attendance-hr/mock-data";
+import { createAllocationSchema } from "@/features/academics/schemas";
+import { buildTeacherWorkloadReport } from "@/features/reports/service";
 import { canAccessRoute } from "@/lib/permissions/rbac";
 
 describe("Phase 6 — Academic Management, Study Schemes, Allocations & Timetable", () => {
@@ -137,6 +146,113 @@ describe("Phase 6 — Academic Management, Study Schemes, Allocations & Timetabl
     assert.equal(slot.roomLabel, "CS Lab 1");
   });
 
+  it("allocates active HR faculty without a separate user account", () => {
+    const seededFaculty = MOCK_EMPLOYEES.find(
+      (employee) => employee.id === "emp-qgc-03",
+    );
+    assert.ok(seededFaculty);
+    const faculty = {
+      ...seededFaculty,
+      id: "emp-qgc-unlinked-faculty",
+      userId: null,
+    };
+    const parsed = createAllocationSchema.safeParse({
+      institutionId: "inst-qgc-01",
+      courseOfferingId: "off-qgc-urdu201",
+      teacherEmployeeId: faculty.id,
+      isPrimary: true,
+    });
+    assert.equal(parsed.success, true);
+    if (!parsed.success) return;
+
+    const allocation = createAllocationRecord(
+      parsed.data,
+      MOCK_COURSE_ALLOCATIONS,
+      MOCK_COURSE_OFFERINGS,
+      MOCK_MANAGED_USERS,
+      [faculty],
+    );
+    assert.equal(allocation.teacherUserId, null);
+    assert.equal(allocation.teacherEmployeeId, faculty.id);
+
+    const workload = buildTeacherWorkloadReport({
+      institutionId: "inst-qgc-01",
+      allocations: [allocation],
+      offerings: MOCK_COURSE_OFFERINGS,
+      courses: MOCK_COURSES,
+      timetableSlots: [],
+      users: MOCK_MANAGED_USERS,
+      employees: [faculty],
+    });
+    assert.equal(workload[0]?.teacherName, faculty.fullName);
+
+    const employeeAllocations = [
+      {
+        ...MOCK_COURSE_ALLOCATIONS[0],
+        teacherUserId: null,
+        teacherEmployeeId: faculty.id,
+      },
+      {
+        ...allocation,
+        courseOfferingId: "off-qgc-urdu201",
+      },
+    ];
+    assert.throws(() =>
+      createTimetableSlotRecord(
+        {
+          institutionId: "inst-qgc-01",
+          courseOfferingId: "off-qgc-urdu201",
+          dayOfWeek: 1,
+          startTime: "09:30",
+          endTime: "10:00",
+          roomLabel: "Room 199",
+        },
+        MOCK_TIMETABLE_SLOTS,
+        MOCK_COURSE_OFFERINGS,
+        employeeAllocations,
+      ),
+    );
+
+    assert.throws(() =>
+      createAllocationRecord(
+        {
+          ...parsed.data,
+          institutionId: "inst-imc-02",
+          courseOfferingId: "off-imc-bio101",
+        },
+        [],
+        MOCK_COURSE_OFFERINGS,
+        MOCK_MANAGED_USERS,
+        [faculty],
+      ),
+    );
+    assert.throws(() =>
+      createAllocationRecord(
+        parsed.data,
+        [],
+        MOCK_COURSE_OFFERINGS,
+        MOCK_MANAGED_USERS,
+        [{ ...faculty, employeeType: "staff" }],
+      ),
+    );
+    assert.throws(() =>
+      createAllocationRecord(
+        parsed.data,
+        [],
+        MOCK_COURSE_OFFERINGS,
+        MOCK_MANAGED_USERS,
+        [{ ...faculty, status: "resigned" }],
+      ),
+    );
+    assert.equal(
+      createAllocationSchema.safeParse({
+        ...parsed.data,
+        teacherUserId: "usr-qgc-hod-teacher",
+      }).success,
+      false,
+    );
+  });
+
   it("detects teacher schedule clashes across different rooms and locks completed offerings", () => {
     const extraOffering = {
       id: "off-qgc-cs102-test",
@@ -179,6 +295,110 @@ describe("Phase 6 — Academic Management, Study Schemes, Allocations & Timetabl
     assert.equal(locked.status, "locked");
     assert.throws(() =>
       transitionCourseOfferingStatusRecord(locked, "open"),
+    );
+  });
+
+  it("updates academic records while preserving IDs and validating against other records", () => {
+    const updatedCourse = updateCourseRecord(
+      "crs-qgc-cs101",
+      {
+        institutionId: "inst-qgc-01",
+        departmentId: "dept-qgc-cs",
+        courseCode: "CS-110",
+        title: "Updated Programming Fundamentals",
+        theoryCredits: 3,
+        labCredits: 0,
+        prerequisiteCourseId: null,
+      },
+      MOCK_COURSES,
+      MOCK_DEPARTMENTS,
+    );
+    assert.equal(updatedCourse.id, "crs-qgc-cs101");
+    assert.equal(updatedCourse.courseCode, "CS-110");
+
+    const updatedScheme = updateStudySchemeEntryRecord(
+      "ss-1",
+      {
+        institutionId: "inst-qgc-01",
+        programId: "prog-qgc-bscs",
+        academicSessionId: "sess-qgc-f26",
+        semesterNumber: 3,
+        courseId: "crs-qgc-cs101",
+        isElective: true,
+      },
+      MOCK_STUDY_SCHEMES,
+      MOCK_PROGRAMS,
+      MOCK_ACADEMIC_SESSIONS,
+      MOCK_COURSES,
+    );
+    assert.equal(updatedScheme.id, "ss-1");
+    assert.equal(updatedScheme.isElective, true);
+
+    const updatedOffering = updateCourseOfferingRecord(
+      "off-qgc-cs101-a",
+      {
+        institutionId: "inst-qgc-01",
+        courseId: "crs-qgc-cs102",
+        semesterId: "sem-qgc-1",
+        sectionId: "sec-qgc-cs-a",
+        maxMarks: 80,
+      },
+      MOCK_COURSE_OFFERINGS,
+      MOCK_COURSES,
+      MOCK_SEMESTERS,
+      MOCK_SECTIONS,
+    );
+    assert.equal(updatedOffering.id, "off-qgc-cs101-a");
+    assert.equal(updatedOffering.maxMarks, 80);
+    assert.equal(updatedOffering.status, "in_progress");
+
+    const updatedAllocation = updateAllocationRecord(
+      "alloc-1",
+      {
+        institutionId: "inst-qgc-01",
+        courseOfferingId: "off-qgc-urdu201",
+        teacherUserId: "usr-qgc-hod-teacher",
+        isPrimary: false,
+      },
+      MOCK_COURSE_ALLOCATIONS,
+      MOCK_COURSE_OFFERINGS,
+      MOCK_MANAGED_USERS,
+    );
+    assert.equal(updatedAllocation.id, "alloc-1");
+    assert.equal(updatedAllocation.isPrimary, false);
+
+    const updatedSlot = updateTimetableSlotRecord(
+      "tt-1",
+      {
+        institutionId: "inst-qgc-01",
+        courseOfferingId: "off-qgc-urdu201",
+        dayOfWeek: 1,
+        startTime: "12:00",
+        endTime: "13:00",
+        roomLabel: "CS Lab 1",
+      },
+      MOCK_TIMETABLE_SLOTS,
+      MOCK_COURSE_OFFERINGS,
+      MOCK_COURSE_ALLOCATIONS,
+    );
+    assert.equal(updatedSlot.id, "tt-1");
+    assert.equal(updatedSlot.startTime, "12:00");
+
+    assert.throws(() =>
+      updateCourseRecord(
+        "crs-qgc-cs101",
+        {
+          institutionId: "inst-imc-02",
+          departmentId: "dept-imc-bio",
+          courseCode: "BIO-110",
+          title: "Cross-college update",
+          theoryCredits: 3,
+          labCredits: 0,
+          prerequisiteCourseId: null,
+        },
+        MOCK_COURSES,
+        MOCK_DEPARTMENTS,
+      ),
     );
   });
 

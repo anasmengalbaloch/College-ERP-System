@@ -6,6 +6,7 @@ export type ErpModuleKey =
   | "college_settings"
   | "users_roles"
   | "academics"
+  | "college_structure"
   | "admissions_students"
   | "examinations"
   | "results_transcripts"
@@ -37,27 +38,63 @@ export const ROLE_PERMISSION_MATRIX: Record<
     database_inspector: { actions: ["read"], scope: "all" },
     college_settings: { actions: ["read", "update"], scope: "all" },
     users_roles: { actions: ["create", "read", "update", "delete"], scope: "all" },
-    academics: { actions: ["read"], scope: "all" },
-    admissions_students: { actions: ["read"], scope: "all" },
-    examinations: { actions: ["read"], scope: "all" },
-    results_transcripts: { actions: ["read"], scope: "all" },
+    academics: { actions: ["create", "read", "update", "delete"], scope: "all" },
+    admissions_students: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "all",
+    },
+    examinations: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "all",
+    },
+    results_transcripts: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "all",
+    },
     finance: { actions: ["read"], scope: "all" },
-    attendance: { actions: ["read"], scope: "all" },
-    hr_payroll: { actions: ["read"], scope: "all" },
+    attendance: {
+      actions: ["create", "read", "update", "delete"],
+      scope: "all",
+    },
+    hr_payroll: {
+      actions: ["create", "read", "update", "delete"],
+      scope: "all",
+    },
     library: { actions: ["read"], scope: "all" },
     reports: { actions: ["read"], scope: "all" },
     audit_logs: { actions: ["read"], scope: "all" },
     system_settings: { actions: ["read", "update"], scope: "all" },
+    college_structure: {
+      actions: ["create", "read", "update", "delete"],
+      scope: "all",
+    },
   },
   college_admin: {
     platform_colleges: { actions: ["read"], scope: "institution" },
     college_settings: { actions: ["read", "update"], scope: "institution" },
     users_roles: { actions: ["create", "read", "update", "delete"], scope: "institution" },
     academics: { actions: ["create", "read", "update", "delete"], scope: "institution" },
-    admissions_students: { actions: ["create", "read", "update", "delete"], scope: "institution" },
-    results_transcripts: { actions: ["read"], scope: "institution" },
+    college_structure: {
+      actions: ["create", "read", "update", "delete"],
+      scope: "institution",
+    },
+    admissions_students: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "institution",
+    },
+    examinations: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "institution",
+    },
+    results_transcripts: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "institution",
+    },
     finance: { actions: ["read", "approve"], scope: "institution" },
-    attendance: { actions: ["read"], scope: "institution" },
+    attendance: {
+      actions: ["create", "read", "update", "delete"],
+      scope: "institution",
+    },
     hr_payroll: { actions: ["create", "read", "update", "delete"], scope: "institution" },
     library: { actions: ["read"], scope: "institution" },
     reports: { actions: ["read"], scope: "institution" },
@@ -80,7 +117,10 @@ export const ROLE_PERMISSION_MATRIX: Record<
   },
   admission_officer: {
     academics: { actions: ["read"], scope: "institution" },
-    admissions_students: { actions: ["create", "read", "update", "approve"], scope: "institution" },
+    admissions_students: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "institution",
+    },
     finance: { actions: ["read"], scope: "institution" },
     reports: { actions: ["read"], scope: "institution" },
   },
@@ -88,7 +128,10 @@ export const ROLE_PERMISSION_MATRIX: Record<
     academics: { actions: ["read"], scope: "institution" },
     admissions_students: { actions: ["read"], scope: "institution" },
     examinations: { actions: ["create", "read", "update", "delete", "approve"], scope: "institution" },
-    results_transcripts: { actions: ["create", "read", "update", "approve"], scope: "institution" },
+    results_transcripts: {
+      actions: ["create", "read", "update", "delete", "approve"],
+      scope: "institution",
+    },
     attendance: { actions: ["read"], scope: "institution" },
     reports: { actions: ["read"], scope: "institution" },
   },
@@ -101,6 +144,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
   },
   hod: {
     academics: { actions: ["create", "read", "update"], scope: "department" },
+    college_structure: { actions: ["create"], scope: "department" },
     admissions_students: { actions: ["read"], scope: "department" },
     examinations: { actions: ["read", "approve"], scope: "department" },
     results_transcripts: { actions: ["read"], scope: "department" },

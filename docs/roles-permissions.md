@@ -32,20 +32,20 @@ Legend: **C** = Create, **R** = Read, **U** = Update, **D** = Delete/Deactivate,
 | **Subscriptions (Future)** | C R U D | R (own) | R (own) | — | — | — | — | — | — | — |
 | **College Settings** | R U | R U | R | — | — | — | — | — | — | — |
 | **Users & Role Assignment** | C R U D | C R U D | R | — | — | — | — | — | — | — |
-| **Departments & Programs** | R | C R U D | R A | R | R | R | R (Dept) | R | R | — |
-| **Courses & Study Schemes** | R | C R U D | R A | R | R | — | C R U (Dept) | R | R | — |
-| **Course Allocation & Timetable** | R | C R U D | R | — | R | — | C R U (Dept) | R (Own) | R (Own) | — |
-| **Admissions & Student Profiles** | R | C R U D | R | C R U A | R | R | R (Dept) | R (Class) | R (Own) | R |
-| **Transfer & Previous Records** | R | C R U A | R A | C R U | R A | — | R (Dept) | — | R (Own) | — |
-| **Examinations Setup** | R | R | R A | — | C R U D | — | R | R | R (Schedule) | — |
-| **Marks Entry** | — | — | — | — | R U | — | R | C R U (Assigned) | — | — |
+| **College Structure Setup (Departments, Programs, Sessions, Semesters, Sections)** | C R U D | C R U D | R | R | R | R | C (Dept) | R | R | — |
+| **Courses & Study Schemes** | C R U D | C R U D | R A | R | R | — | C R U (Dept) | R | R | — |
+| **Course Allocation & Timetable** | C R U D | C R U D | R | — | R | — | C R U (Dept) | R (Own) | R (Own) | — |
+| **Admissions & Student Profiles** | C R U D A | C R U D A | R | C R U D A | R | R | R (Dept) | R (Class) | R (Own) | R |
+| **Transfer & Previous Records** | C R U D A | C R U D A | R A | C R U D A | R | — | R (Dept) | — | R (Own) | — |
+| **Examinations Setup** | C R U D A | C R U D A | R A | — | C R U D A | — | R | C R U (Assigned) | R (Schedule) | — |
+| **Marks Entry** | C R U D | C R U D | — | — | R U | — | R | C R U (Assigned) | — | — |
 | **Marks Verification & Lock** | — | — | R | — | R U A | — | A (Dept) | — | — | — |
-| **Results, Gazette, DMC, Transcript** | R | R | R A | — | C R U A | — | R (Dept) | R (Own course) | R (Published Own) | — |
+| **Results, Gazette, DMC, Transcript** | C R U D A | C R U D A | R A | — | C R U D A | — | R (Dept) | R (Own course) | R (Published Own) | — |
 | **Result Correction History** | R | R | R A | — | C R A | — | R | — | — | — |
 | **Fee Structures & Vouchers** | R | R | R | R (Admission) | — | C R U D | — | — | R (Own) | — |
 | **Fee Payments & Concessions** | R | R A | R A | — | — | C R U A | — | — | R (Own) | — |
-| **Student Attendance** | R | R | R | — | R | — | R (Dept) | C R U (Assigned) | R (Own) | — |
-| **HR, Staff & Leave** | R | C R U D | R A | — | — | R (Payroll) | R A (Dept) | R/Leave (Own) | — | R/Leave (Own) |
+| **Student Attendance** | C R U D | C R U D | R | — | R | — | R (Dept) | C R U (Assigned) | R (Own) | — |
+| **HR, Staff & Leave** | C R U D | C R U D | R A | — | — | R (Payroll) | R A (Dept) | R/Leave (Own) | — | R/Leave (Own) |
 | **Library Catalog & Circulation** | R | R | R | — | — | — | — | R (Own) | R (Own) | C R U D |
 | **Audit Logs** | R (All) | R (Own College) | R (Own College) | — | — | — | — | — | — | — |
 

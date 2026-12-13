@@ -14,10 +14,14 @@ import {
   applyResultCorrectionRecord,
   buildSemesterGazette,
   buildStudentTranscript,
+  createAssessmentRecords,
   compileExaminationResults,
   createAssessmentRecord,
+  getAssessmentPresets,
   recalculateAllStudentGpaCgpa,
   resolveGradeFromPolicy,
+  updateAssessmentRecord,
+  updateExaminationRecord,
   upsertMarkEntryRecord,
 } from "@/features/exams/service";
 import type { CompiledResult, GradingPolicy } from "@/features/exams/types";
@@ -27,15 +31,96 @@ import { canAccessRoute } from "@/lib/permissions/rbac";
 describe("Phase 7 — Examinations, Marks Verification, GPA/CGPA, Gazette & Transcripts", () => {
   it("resolves grades dynamically from configurable grading scale rules", () => {
     const policy = MOCK_GRADING_POLICIES[0];
-    assert.equal(resolveGradeFromPolicy(87, policy).letterGrade, "A");
-    assert.equal(resolveGradeFromPolicy(87, policy).gradePoint, 4.0);
-    assert.equal(resolveGradeFromPolicy(72, policy).letterGrade, "B");
-    assert.equal(resolveGradeFromPolicy(45, policy).isPassing, false);
-    assert.equal(resolveGradeFromPolicy(45, policy).letterGrade, "F");
+    assert.deepEqual(resolveGradeFromPolicy(79, policy), {
+      letterGrade: "B+",
+      gradePoint: 3.9,
+      isPassing: true,
+    });
+    assert.deepEqual(resolveGradeFromPolicy(87, policy), {
+      letterGrade: "A",
+      gradePoint: 4,
+      isPassing: true,
+    });
+    assert.deepEqual(resolveGradeFromPolicy(45, policy), {
+      letterGrade: "F",
+      gradePoint: 0,
+      isPassing: false,
+    });
+  });
+
+  it("applies the Balochistan percentage rounding and grade boundaries", () => {
+    const policy = MOCK_GRADING_POLICIES[0];
+    const gradeBoundaries: Array<[number, string, number]> = [
+      [50, "D", 1],
+      [59, "D", 1.9],
+      [60, "C-", 2],
+      [62, "C-", 2.2],
+      [63, "C", 2.3],
+      [65, "C", 2.5],
+      [66, "C+", 2.6],
+      [69, "C+", 2.9],
+      [70, "B-", 3],
+      [72, "B-", 3.2],
+      [73, "B", 3.3],
+      [74, "B", 3.4],
+      [75, "B+", 3.5],
+      [79, "B+", 3.9],
+      [80, "A-", 4],
+      [84, "A-", 4],
+      [85, "A", 4],
+      [89, "A", 4],
+      [90, "A+", 4],
+      [100, "A+", 4],
+    ];
+    for (const [percentage, letterGrade, gradePoint] of gradeBoundaries) {
+      assert.deepEqual(resolveGradeFromPolicy(percentage, policy), {
+        letterGrade,
+        gradePoint,
+        isPassing: true,
+      });
+    }
+    assert.equal(resolveGradeFromPolicy(49.49, policy).letterGrade, "F");
+    assert.equal(resolveGradeFromPolicy(49.5, policy).letterGrade, "D");
+    assert.equal(resolveGradeFromPolicy(59.49, policy).gradePoint, 1.9);
+    assert.equal(resolveGradeFromPolicy(59.5, policy).letterGrade, "C-");
+    assert.equal(resolveGradeFromPolicy(60, policy).gradePoint, 2);
+    assert.equal(resolveGradeFromPolicy(74, policy).gradePoint, 3.4);
+    assert.equal(resolveGradeFromPolicy(80, policy).letterGrade, "A-");
+    assert.equal(resolveGradeFromPolicy(90, policy).letterGrade, "A+");
+  });
+
+  it("stores the rounded policy percentage when compiling a result", () => {
+    const marks = MOCK_MARKS.map((mark) => {
+      if (mark.studentId !== "std-qgc-01") return mark;
+      const obtainedMarks: Record<string, number> = {
+        "asm-qgc-cs101-mid": 10,
+        "asm-qgc-cs101-sess": 12.5,
+        "asm-qgc-cs101-final": 24.01,
+        "asm-qgc-cs101-quiz": 4,
+        "asm-qgc-cs101-assignment": 9,
+      };
+      return { ...mark, obtainedMarks: obtainedMarks[mark.assessmentId] };
+    });
+    const compiled = compileExaminationResults({
+      examination: MOCK_EXAMINATIONS[0],
+      policy: MOCK_GRADING_POLICIES[0],
+      assessments: MOCK_ASSESSMENTS,
+      marks,
+      offerings: MOCK_COURSE_OFFERINGS,
+      courses: MOCK_COURSES,
+      students: MOCK_STUDENTS,
+      existingResults: MOCK_COMPILED_RESULTS,
+      transferCredits: MOCK_TRANSFER_CREDITS,
+      policies: MOCK_GRADING_POLICIES,
+    });
+    const result = compiled.find((entry) => entry.studentId === "std-qgc-01");
+    assert.ok(result);
+    assert.equal(result.percentage, 60);
+    assert.equal(result.letterGrade, "C-");
   });
 
   it("prevents total assessment weightage from exceeding 100% per offering", () => {
-    // off-qgc-cs101-a already has 25% + 25% + 50% = 100%
+    // off-qgc-cs101-a already has 20% + 25% + 40% + 5% + 10% = 100%
     assert.throws(() =>
       createAssessmentRecord(
         {
@@ -52,6 +137,163 @@ describe("Phase 7 — Examinations, Marks Verification, GPA/CGPA, Gazette & Tran
         MOCK_ASSESSMENTS,
         MOCK_EXAMINATIONS,
         MOCK_COURSE_OFFERINGS,
+      ),
+    );
+  });
+
+  it("provides complete lab and non-lab assessment distributions", () => {
+    const labCourse = MOCK_COURSES.find((course) => course.labCredits > 0)!;
+    const nonLabCourse = MOCK_COURSES.find((course) => course.labCredits === 0)!;
+    const labPresets = getAssessmentPresets(labCourse);
+    const nonLabPresets = getAssessmentPresets(nonLabCourse);
+
+    assert.deepEqual(
+      labPresets.map(({ componentType, maxMarks, weightagePct }) => [
+        componentType,
+        maxMarks,
+        weightagePct,
+      ]),
+      [
+        ["midterm", 20, 20],
+        ["final", 40, 40],
+        ["practical", 25, 25],
+        ["quiz", 5, 5],
+        ["assignment", 10, 10],
+      ],
+    );
+    assert.deepEqual(
+      nonLabPresets.map(({ componentType, maxMarks, weightagePct }) => [
+        componentType,
+        maxMarks,
+        weightagePct,
+      ]),
+      [
+        ["midterm", 30, 30],
+        ["final", 40, 40],
+        ["quiz", 15, 15],
+        ["assignment", 15, 15],
+      ],
+    );
+
+    const bundled = createAssessmentRecords(
+      labPresets.map((preset) => ({
+        institutionId: "inst-qgc-01",
+        examinationId: MOCK_EXAMINATIONS[0].id,
+        courseOfferingId: "off-qgc-cs101-a",
+        ...preset,
+        examDate: "2026-12-20",
+      })),
+      [],
+      MOCK_EXAMINATIONS,
+      MOCK_COURSE_OFFERINGS,
+    );
+    assert.equal(bundled.length, 5);
+    assert.equal(
+      bundled.reduce((sum, assessment) => sum + assessment.weightagePct, 0),
+      100,
+    );
+
+    const seedWeightage = new Map<string, number>();
+    for (const assessment of MOCK_ASSESSMENTS) {
+      const key = `${assessment.examinationId}:${assessment.courseOfferingId}`;
+      seedWeightage.set(
+        key,
+        (seedWeightage.get(key) ?? 0) + assessment.weightagePct,
+      );
+    }
+    assert.ok([...seedWeightage.values()].every((weightage) => weightage === 100));
+    for (const mark of MOCK_MARKS) {
+      const assessment = MOCK_ASSESSMENTS.find(
+        (item) => item.id === mark.assessmentId,
+      );
+      assert.ok(assessment);
+      assert.ok(mark.obtainedMarks <= assessment.maxMarks);
+    }
+  });
+
+  it("supports editing unlocked examination and assessment setup only", () => {
+    const updatedExam = updateExaminationRecord(
+      {
+        examinationId: MOCK_EXAMINATIONS[0].id,
+        institutionId: "inst-qgc-01",
+        semesterId: "sem-qgc-1",
+        gradingPolicyId: "gp-qgc-uob",
+        title: "Updated Semester Examination",
+        examType: "consolidated",
+        startDate: "2026-12-22",
+        endDate: "2027-01-15",
+      },
+      MOCK_EXAMINATIONS,
+      MOCK_SEMESTERS,
+      MOCK_GRADING_POLICIES,
+      MOCK_ASSESSMENTS,
+      MOCK_COMPILED_RESULTS,
+    );
+    assert.equal(updatedExam.id, MOCK_EXAMINATIONS[0].id);
+    assert.equal(updatedExam.title, "Updated Semester Examination");
+    assert.throws(() =>
+      updateExaminationRecord(
+        {
+          examinationId: MOCK_EXAMINATIONS[0].id,
+          institutionId: "inst-qgc-01",
+          semesterId: "sem-qgc-3",
+          gradingPolicyId: "gp-qgc-uob",
+          title: "Move Semester",
+          examType: "consolidated",
+          startDate: "2026-12-22",
+          endDate: "2027-01-15",
+        },
+        MOCK_EXAMINATIONS,
+        MOCK_SEMESTERS,
+        MOCK_GRADING_POLICIES,
+        MOCK_ASSESSMENTS,
+        MOCK_COMPILED_RESULTS,
+      ),
+    );
+
+    const editableAssessment = MOCK_ASSESSMENTS.find(
+      (assessment) => assessment.id === "asm-qgc-cs101-quiz",
+    )!;
+    const updatedAssessment = updateAssessmentRecord(
+      {
+        assessmentId: editableAssessment.id,
+        institutionId: editableAssessment.institutionId,
+        examinationId: editableAssessment.examinationId,
+        courseOfferingId: editableAssessment.courseOfferingId,
+        componentType: editableAssessment.componentType,
+        title: "Weekly Quizzes",
+        maxMarks: editableAssessment.maxMarks,
+        weightagePct: editableAssessment.weightagePct,
+        passingMarks: editableAssessment.passingMarks,
+        examDate: editableAssessment.examDate,
+      },
+      MOCK_ASSESSMENTS,
+      MOCK_EXAMINATIONS,
+      MOCK_COURSE_OFFERINGS,
+      [],
+      [],
+    );
+    assert.equal(updatedAssessment.id, editableAssessment.id);
+    assert.equal(updatedAssessment.title, "Weekly Quizzes");
+    assert.throws(() =>
+      updateAssessmentRecord(
+        {
+          assessmentId: editableAssessment.id,
+          institutionId: editableAssessment.institutionId,
+          examinationId: editableAssessment.examinationId,
+          courseOfferingId: editableAssessment.courseOfferingId,
+          componentType: editableAssessment.componentType,
+          title: "Changed after marking",
+          maxMarks: editableAssessment.maxMarks,
+          weightagePct: editableAssessment.weightagePct,
+          passingMarks: editableAssessment.passingMarks,
+          examDate: editableAssessment.examDate,
+        },
+        MOCK_ASSESSMENTS,
+        MOCK_EXAMINATIONS,
+        MOCK_COURSE_OFFERINGS,
+        MOCK_MARKS,
+        MOCK_COMPILED_RESULTS,
       ),
     );
   });
@@ -80,8 +322,8 @@ describe("Phase 7 — Examinations, Marks Verification, GPA/CGPA, Gazette & Tran
       input: {
         institutionId: "inst-qgc-01",
         markId: "mrk-5",
-        newMarks: 63,
-        reason: "Controller approved re-checking adding 7 marks.",
+        newMarks: 38,
+        reason: "Controller approved re-checking adding 6 marks.",
       },
       marks: MOCK_MARKS,
       assessments: MOCK_ASSESSMENTS,
@@ -95,8 +337,8 @@ describe("Phase 7 — Examinations, Marks Verification, GPA/CGPA, Gazette & Tran
       actorName: "Prof. Zubair Baloch",
     });
 
-    assert.equal(corrected.correctionEntry.oldMarks, 56);
-    assert.equal(corrected.correctionEntry.newMarks, 63);
+    assert.equal(corrected.correctionEntry.oldMarks, 32);
+    assert.equal(corrected.correctionEntry.newMarks, 38);
     assert.equal(corrected.correctionEntry.newGrade, "A");
   });
 
@@ -195,7 +437,7 @@ describe("Phase 7 — Examinations, Marks Verification, GPA/CGPA, Gazette & Tran
     );
     assert.equal(withHighest[0].cumulativeCgpa, 4.0);
 
-    // Transfer credits inclusion toggle for std-qgc-02 (URDU-201: 3cr * 3.7 = 11.1 + transfers: 3*3.7 + 3*3.3 = 21.0 => 32.1 / 9 = 3.57)
+    // Transfer credits inclusion toggle for std-qgc-02 (URDU-201: 3cr * 4.0 = 12 + transfers: 3*3.7 + 3*3.3 = 21 => 33 / 9 = 3.67)
     const transferIncludedPolicy: GradingPolicy = {
       ...MOCK_GRADING_POLICIES[0],
       includeTransferInCgpa: true,
@@ -205,7 +447,7 @@ describe("Phase 7 — Examinations, Marks Verification, GPA/CGPA, Gazette & Tran
       [transferIncludedPolicy],
       MOCK_TRANSFER_CREDITS,
     ).find((r) => r.studentId === "std-qgc-02");
-    assert.equal(bilalWithTransfers?.cumulativeCgpa, 3.57);
+    assert.equal(bilalWithTransfers?.cumulativeCgpa, 3.67);
   });
 
   it("builds semester Gazette and Official Transcript with transfer credit totals", () => {

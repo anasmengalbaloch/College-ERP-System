@@ -1,3 +1,5 @@
+import type { IdentityCountry } from "@/lib/pakistan-identity";
+
 export type StudentStatus =
   | "active"
   | "graduated"
@@ -20,6 +22,7 @@ export interface AdmissionApplication {
   fullName: string;
   fatherName: string;
   cnicOrBForm: string;
+  identityCountry?: IdentityCountry;
   email: string;
   phone: string;
   gender: "male" | "female" | "other";
@@ -44,6 +47,7 @@ export interface StudentRecord {
   fullName: string;
   fatherName: string;
   cnicOrBForm: string;
+  identityCountry?: IdentityCountry;
   dateOfBirth: string;
   gender: "male" | "female" | "other";
   email: string;

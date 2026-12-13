@@ -1,3 +1,5 @@
+import type { IdentityCountry } from "@/lib/pakistan-identity";
+
 export type AttendanceStatus = "present" | "absent" | "late" | "leave";
 export type AttendanceSubjectType = "student" | "employee";
 
@@ -49,6 +51,7 @@ export interface EmployeeRecord {
   employeeCode: string;
   fullName: string;
   cnic: string;
+  identityCountry?: IdentityCountry;
   email: string;
   phone: string;
   designation: string;

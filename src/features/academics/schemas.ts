@@ -45,12 +45,21 @@ export type CreateCourseOfferingInput = z.infer<
   typeof createCourseOfferingSchema
 >;
 
-export const createAllocationSchema = z.object({
-  institutionId: z.string().min(1),
-  courseOfferingId: z.string().min(1, "Select a course offering"),
-  teacherUserId: z.string().min(1, "Select a teacher"),
-  isPrimary: z.boolean().default(true),
-});
+export const createAllocationSchema = z
+  .object({
+    institutionId: z.string().min(1),
+    courseOfferingId: z.string().min(1, "Select a course offering"),
+    teacherUserId: z.string().min(1).optional(),
+    teacherEmployeeId: z.string().min(1).optional(),
+    isPrimary: z.boolean().default(true),
+  })
+  .refine(
+    (input) => Boolean(input.teacherUserId) !== Boolean(input.teacherEmployeeId),
+    {
+      message: "Select one active teacher account or faculty employee.",
+      path: ["teacherUserId"],
+    },
+  );
 
 export type CreateAllocationInput = z.infer<typeof createAllocationSchema>;
 

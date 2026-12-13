@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Lock,
   Printer,
+  Trash2,
   Unlock,
   Users,
 } from "lucide-react";
@@ -38,6 +39,7 @@ export default function AttendancePage() {
     attendanceRecords,
     markStudentAttendance,
     setAttendanceSessionLock,
+    deleteAttendanceRecord,
     markEmployeeAttendance,
   } = useErp();
 
@@ -63,6 +65,7 @@ export default function AttendancePage() {
 
   const canMarkAttendance = hasModulePermission(user, "attendance", "create");
   const canLockAttendance = hasModulePermission(user, "attendance", "update");
+  const canDeleteAttendance = hasModulePermission(user, "attendance", "delete");
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string>(
     user.institutionId ?? institutions[0]?.id ?? "inst-qgc-01",
@@ -202,18 +205,44 @@ export default function AttendancePage() {
 
   const handleToggleLock = () => {
     if (!effectiveOfferingId) return;
-    setAttendanceSessionLock({
-      institutionId: activeInstitutionId,
-      attendanceDate: selectedDate,
-      courseOfferingId: effectiveOfferingId,
-      locked: !isSessionLocked,
-    });
-    setFeedback({
-      type: "success",
-      text: !isSessionLocked
-        ? `Locked attendance for ${selectedDate}.`
-        : `Unlocked attendance for ${selectedDate}.`,
-    });
+    setFeedback(null);
+    try {
+      setAttendanceSessionLock({
+        institutionId: activeInstitutionId,
+        attendanceDate: selectedDate,
+        courseOfferingId: effectiveOfferingId,
+        locked: !isSessionLocked,
+      });
+      setFeedback({
+        type: "success",
+        text: !isSessionLocked
+          ? `Locked attendance for ${selectedDate}.`
+          : `Unlocked attendance for ${selectedDate}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update attendance lock.",
+      });
+    }
+  };
+
+  const handleDeleteAttendance = (recordId: string, label: string) => {
+    if (!window.confirm(`Delete attendance record for ${label}?`)) return;
+    setFeedback(null);
+    try {
+      deleteAttendanceRecord(recordId);
+      setFeedback({
+        type: "success",
+        text: `Deleted attendance record for ${label}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Failed to delete attendance.",
+      });
+    }
   };
 
   const handleMarkStaff = (employeeId: string, status: AttendanceStatus) => {
@@ -458,10 +487,18 @@ export default function AttendancePage() {
                   <th className="px-4 py-2.5 font-semibold">Student Name</th>
                   <th className="px-4 py-2.5 font-semibold">Status</th>
                   <th className="px-4 py-2.5 font-semibold">Mark Attendance</th>
+                  {canDeleteAttendance && (
+                    <th className="px-4 py-2.5 text-right font-semibold">
+                      Action
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {scopedStudents.map((st) => {
+                  const savedRecord = sessionRecords.find(
+                    (record) => record.studentId === st.id,
+                  );
                   const status = getStudentStatusForDate(st.id);
                   const draftKey = `${selectedDate}::${effectiveOfferingId}::${st.id}`;
                   return (
@@ -509,6 +546,33 @@ export default function AttendancePage() {
                           ))}
                         </div>
                       </td>
+                      {canDeleteAttendance && (
+                        <td className="px-4 py-3 text-right">
+                          {savedRecord ? (
+                            <button
+                              type="button"
+                              disabled={savedRecord.isLocked}
+                              onClick={() =>
+                                handleDeleteAttendance(
+                                  savedRecord.id,
+                                  `${st.fullName} on ${selectedDate}`,
+                                )
+                              }
+                              className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                              title={
+                                savedRecord.isLocked
+                                  ? "Unlock the attendance sheet before deleting"
+                                  : "Delete attendance record"
+                              }
+                              aria-label={`Delete attendance for ${st.fullName}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -609,12 +673,15 @@ export default function AttendancePage() {
                 Daily attendance tracking for {selectedDate}
               </p>
             </div>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800"
-            />
+            <label className="text-[11px] font-medium text-slate-700">
+              Attendance Date
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="mt-1 block rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800"
+              />
+            </label>
           </div>
 
           <div className="mt-4 overflow-x-auto">
@@ -625,6 +692,11 @@ export default function AttendancePage() {
                   <th className="px-4 py-2.5 font-semibold">Name & Designation</th>
                   <th className="px-4 py-2.5 font-semibold">Status</th>
                   <th className="px-4 py-2.5 font-semibold">Mark Daily Status</th>
+                  {canDeleteAttendance && (
+                    <th className="px-4 py-2.5 text-right font-semibold">
+                      Action
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -667,10 +739,15 @@ export default function AttendancePage() {
                               <button
                                 key={stOpt}
                                 type="button"
-                                disabled={!canMarkAttendance}
+                                disabled={!canMarkAttendance || Boolean(rec?.isLocked)}
                                 onClick={() => handleMarkStaff(emp.id, stOpt)}
+                                title={
+                                  rec?.isLocked
+                                    ? "Locked attendance cannot be edited"
+                                    : undefined
+                                }
                                 className={cn(
-                                  "rounded-lg border px-2.5 py-1 text-[11px] font-semibold capitalize transition",
+                                  "rounded-lg border px-2.5 py-1 text-[11px] font-semibold capitalize transition disabled:cursor-not-allowed disabled:opacity-50",
                                   currentStatus === stOpt
                                     ? "border-slate-900 bg-slate-900 text-white"
                                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
@@ -682,6 +759,33 @@ export default function AttendancePage() {
                           )}
                         </div>
                       </td>
+                      {canDeleteAttendance && (
+                        <td className="px-4 py-3 text-right">
+                          {rec ? (
+                            <button
+                              type="button"
+                              disabled={rec.isLocked}
+                              onClick={() =>
+                                handleDeleteAttendance(
+                                  rec.id,
+                                  `${emp.fullName} on ${selectedDate}`,
+                                )
+                              }
+                              className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                              title={
+                                rec.isLocked
+                                  ? "Locked attendance cannot be deleted"
+                                  : "Delete attendance record"
+                              }
+                              aria-label={`Delete attendance for ${emp.fullName}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

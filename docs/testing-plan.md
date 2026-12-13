@@ -57,8 +57,9 @@
 
 ## 4. Phase 3 Test Checklist
 
-- [x] `@supabase/ssr` client, server, and `proxy.ts` session helpers compile cleanly and handle local demo mode safely when env keys are not set.
-- [x] Auth routes (`/login`, `/forgot-password`, `/reset-password`, `/auth/callback`) wire Supabase Auth (`signInWithPassword`, `resetPasswordForEmail`, `updateUser`, `exchangeCodeForSession`, `signOut`).
+- [x] Local mock mode is the default even when Supabase credentials are present; live Supabase requires the explicit `NEXT_PUBLIC_DATA_MODE=live` opt-in.
+- [x] `@supabase/ssr` client, server, and `proxy.ts` session helpers compile cleanly and bypass Supabase in local mock mode.
+- [x] Auth routes (`/login`, `/forgot-password`, `/reset-password`, `/auth/callback`) use local demo personas in mock mode and Supabase Auth in live mode.
 - [x] 10-role RBAC permission matrix, multi-role union (`hod` + `teacher`), route guards (`canAccessRoute`), and server-side tenant guards (`assertTenantPermission`, `requireServerPermission`) pass all unit tests.
 - [x] Role assignment UI (`EditUserRolesModal` on `/users`) and 403 guard audit logging (`AppShell`) verified via `typecheck`, `lint`, `test`, and `build`.
 
@@ -83,6 +84,7 @@
 ## 7. Phase 6 Test Checklist
 
 - [x] `/academics` supports tenant-scoped Courses Catalog (with theory + lab credit hours & prerequisites), Study Schemes, Course Offerings (including status transitions) & Teacher Allocations, and printable Timetable Builder (room + teacher clash detection).
+- [x] Active HR employees marked as faculty can be allocated without a separate user account; teacher accounts remain supported, and employee allocations participate in workload reports and timetable clash checks.
 - [x] `npm test` passes `tests/phase6-academics.test.ts` (duplicate course code checks, cross-tenant guards, timetable room & teacher clash detection, offering locks, and `/academics` RBAC).
 
 ---

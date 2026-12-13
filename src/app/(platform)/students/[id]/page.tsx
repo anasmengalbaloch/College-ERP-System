@@ -10,6 +10,7 @@ import {
   History,
   Plus,
   ShieldAlert,
+  Trash2,
   UserCircle,
 } from "lucide-react";
 import { useErp } from "@/features/platform/erp-context";
@@ -42,12 +43,16 @@ export default function StudentProfilePage({
     studentDocuments,
     changeStudentStatus,
     addPreviousAcademicRecord,
+    deletePreviousAcademicRecord,
     addTransferCredit,
+    deleteTransferCredit,
     addStudentDocument,
+    deleteStudentDocument,
   } = useErp();
 
   const isSuperAdmin = getEffectiveRoles(user).includes("platform_super_admin");
   const canUpdate = hasModulePermission(user, "admissions_students", "update");
+  const canDelete = hasModulePermission(user, "admissions_students", "delete");
 
   const student = students.find((s) => s.id === id);
 
@@ -211,6 +216,29 @@ export default function StudentProfilePage({
     setFeedback("Student document logged and verified.");
   };
 
+  const handleDeletePreviousAcademicRecord = (
+    recordId: string,
+    title: string,
+  ) => {
+    if (!window.confirm(`Delete the previous academic record "${title}"?`)) {
+      return;
+    }
+    deletePreviousAcademicRecord(recordId);
+    setFeedback(`Previous academic record "${title}" deleted.`);
+  };
+
+  const handleDeleteTransferCredit = (creditId: string, courseCode: string) => {
+    if (!window.confirm(`Delete transferred credit "${courseCode}"?`)) return;
+    deleteTransferCredit(creditId);
+    setFeedback(`Transferred credit "${courseCode}" deleted.`);
+  };
+
+  const handleDeleteStudentDocument = (documentId: string, title: string) => {
+    if (!window.confirm(`Delete student document "${title}"?`)) return;
+    deleteStudentDocument(documentId);
+    setFeedback(`Student document "${title}" deleted.`);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -303,19 +331,22 @@ export default function StudentProfilePage({
           {canUpdate && (
             <form onSubmit={handleStatusUpdate} className="mt-3 space-y-2.5">
               <div className="flex gap-2">
-                <select
-                  value={nextStatus}
-                  onChange={(e) =>
-                    setNextStatus(e.target.value as StudentStatus)
-                  }
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-600"
-                >
-                  <option value="active">Active</option>
-                  <option value="graduated">Graduated</option>
-                  <option value="withdrawn">Withdrawn</option>
-                  <option value="suspended">Suspended</option>
-                  <option value="migrated">Migrated</option>
-                </select>
+                <label className="block text-[10px] font-semibold text-slate-600">
+                  New Student Status
+                  <select
+                    value={nextStatus}
+                    onChange={(e) =>
+                      setNextStatus(e.target.value as StudentStatus)
+                    }
+                    className="mt-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-600"
+                  >
+                    <option value="active">Active</option>
+                    <option value="graduated">Graduated</option>
+                    <option value="withdrawn">Withdrawn</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="migrated">Migrated</option>
+                  </select>
+                </label>
                 <input
                   type="text"
                   value={statusReason}
@@ -366,6 +397,9 @@ export default function StudentProfilePage({
                 <th className="px-4 py-2.5">Board / University</th>
                 <th className="px-4 py-2.5">Year & Roll#</th>
                 <th className="px-4 py-2.5">Marks & Grade</th>
+                {canDelete && (
+                  <th className="px-4 py-2.5 text-right">Action</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -383,6 +417,24 @@ export default function StudentProfilePage({
                   <td className="px-4 py-2.5 font-semibold text-slate-800">
                     {rec.obtainedMarks}/{rec.totalMarks} ({rec.gradeOrDivision})
                   </td>
+                  {canDelete && (
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeletePreviousAcademicRecord(
+                            rec.id,
+                            rec.qualificationTitle,
+                          )
+                        }
+                        className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                        title="Delete previous academic record"
+                        aria-label={`Delete ${rec.qualificationTitle} record`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -468,16 +520,31 @@ export default function StudentProfilePage({
                     {c.gradeEarned} ({c.gradePoints})
                   </p>
                 </div>
-                <span
-                  className={cn(
-                    "rounded-md px-2 py-0.5 text-[10px] font-semibold",
-                    c.includedInCgpa
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-slate-200 text-slate-700",
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "rounded-md px-2 py-0.5 text-[10px] font-semibold",
+                      c.includedInCgpa
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-slate-200 text-slate-700",
+                    )}
+                  >
+                    {c.includedInCgpa ? "In CGPA" : "Credit Only"}
+                  </span>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDeleteTransferCredit(c.id, c.courseCode)
+                      }
+                      className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                      title="Delete transfer credit"
+                      aria-label={`Delete transfer credit ${c.courseCode}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   )}
-                >
-                  {c.includedInCgpa ? "In CGPA" : "Credit Only"}
-                </span>
+                </div>
               </div>
             ))}
           </div>
@@ -568,9 +635,24 @@ export default function StudentProfilePage({
                   <p className="font-semibold text-slate-900">{d.title}</p>
                   <p className="text-[11px] text-slate-500">{d.fileName}</p>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                  Verified
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    Verified
+                  </span>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDeleteStudentDocument(d.id, d.title)
+                      }
+                      className="rounded-lg bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"
+                      title="Delete student document"
+                      aria-label={`Delete document ${d.title}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -579,20 +661,23 @@ export default function StudentProfilePage({
               onSubmit={handleAddDocument}
               className="mt-4 space-y-2 border-t border-slate-100 pt-4"
             >
-              <select
-                value={docType}
-                onChange={(e) =>
-                  setDocType(e.target.value as StudentDocument["documentType"])
-                }
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-              >
-                <option value="matric_certificate">Matric Certificate</option>
-                <option value="inter_certificate">Intermediate Marks Sheet</option>
-                <option value="cnic_bform">CNIC / B-Form</option>
-                <option value="domicile">Domicile</option>
-                <option value="migration_noc">Migration NOC</option>
-                <option value="photo">Photograph</option>
-              </select>
+              <label className="block text-[10px] font-semibold text-slate-600">
+                Document Type
+                <select
+                  value={docType}
+                  onChange={(e) =>
+                    setDocType(e.target.value as StudentDocument["documentType"])
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="matric_certificate">Matric Certificate</option>
+                  <option value="inter_certificate">Intermediate Marks Sheet</option>
+                  <option value="cnic_bform">CNIC / B-Form</option>
+                  <option value="domicile">Domicile</option>
+                  <option value="migration_noc">Migration NOC</option>
+                  <option value="photo">Photograph</option>
+                </select>
+              </label>
               <div className="flex gap-2">
                 <input
                   type="text"

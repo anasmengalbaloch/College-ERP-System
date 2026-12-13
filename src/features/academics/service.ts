@@ -1,10 +1,12 @@
 import type {
   AcademicSession,
+  ClassSection,
   DegreeProgram,
   Department,
   Semester,
 } from "@/features/college-structure/types";
 import type { ManagedUser } from "@/features/users/types";
+import type { EmployeeRecord } from "@/features/attendance-hr/types";
 import type {
   CreateAllocationInput,
   CreateCourseInput,
@@ -59,6 +61,37 @@ export function createCourseRecord(
   };
 }
 
+export function updateCourseRecord(
+  id: string,
+  input: CreateCourseInput,
+  existing: Course[],
+  departments: Department[],
+): Course {
+  const course = existing.find((item) => item.id === id);
+  if (!course || course.institutionId !== input.institutionId) {
+    throw new Error("Course does not belong to this college.");
+  }
+
+  const updated = createCourseRecord(
+    input,
+    existing.filter((item) => item.id !== id),
+    departments,
+  );
+  if (
+    input.prerequisiteCourseId &&
+    (input.prerequisiteCourseId === id ||
+      !existing.some(
+        (item) =>
+          item.id === input.prerequisiteCourseId &&
+          item.institutionId === input.institutionId,
+      ))
+  ) {
+    throw new Error("Prerequisite course must belong to this college.");
+  }
+
+  return { ...updated, id, isActive: course.isActive, createdAt: course.createdAt };
+}
+
 export function createStudySchemeEntryRecord(
   input: CreateStudySchemeInput,
   existing: StudySchemeEntry[],
@@ -103,6 +136,29 @@ export function createStudySchemeEntryRecord(
   };
 }
 
+export function updateStudySchemeEntryRecord(
+  id: string,
+  input: CreateStudySchemeInput,
+  existing: StudySchemeEntry[],
+  programs: DegreeProgram[],
+  sessions: AcademicSession[],
+  courses: Course[],
+): StudySchemeEntry {
+  const entry = existing.find((item) => item.id === id);
+  if (!entry || entry.institutionId !== input.institutionId) {
+    throw new Error("Study scheme entry does not belong to this college.");
+  }
+
+  const updated = createStudySchemeEntryRecord(
+    input,
+    existing.filter((item) => item.id !== id),
+    programs,
+    sessions,
+    courses,
+  );
+  return { ...updated, id };
+}
+
 export function createCourseOfferingRecord(
   input: CreateCourseOfferingInput,
   existing: CourseOffering[],
@@ -141,33 +197,82 @@ export function createCourseOfferingRecord(
   };
 }
 
+export function updateCourseOfferingRecord(
+  id: string,
+  input: CreateCourseOfferingInput,
+  existing: CourseOffering[],
+  courses: Course[],
+  semesters: Semester[],
+  sections: ClassSection[],
+): CourseOffering {
+  const offering = existing.find((item) => item.id === id);
+  if (!offering || offering.institutionId !== input.institutionId) {
+    throw new Error("Course offering does not belong to this college.");
+  }
+  if (
+    input.sectionId &&
+    !sections.some(
+      (item) =>
+        item.id === input.sectionId &&
+        item.institutionId === input.institutionId,
+    )
+  ) {
+    throw new Error("Selected section does not belong to this college.");
+  }
+
+  const updated = createCourseOfferingRecord(
+    input,
+    existing.filter((item) => item.id !== id),
+    courses,
+    semesters,
+  );
+  return { ...updated, id, status: offering.status };
+}
+
 export function createAllocationRecord(
   input: CreateAllocationInput,
   existing: CourseAllocation[],
   offerings: CourseOffering[],
   users: ManagedUser[],
+  employees: EmployeeRecord[] = [],
 ): CourseAllocation {
+  const hasTeacherUser = Boolean(input.teacherUserId);
+  const hasTeacherEmployee = Boolean(input.teacherEmployeeId);
+  if (hasTeacherUser === hasTeacherEmployee) {
+    throw new Error("Select exactly one teacher account or faculty employee.");
+  }
+
   const validOffering = offerings.some(
     (o) =>
       o.id === input.courseOfferingId &&
       o.institutionId === input.institutionId,
   );
-  const validTeacher = users.some(
-    (u) =>
-      u.id === input.teacherUserId &&
-      u.institutionId === input.institutionId &&
-      u.isActive,
-  );
+  const validTeacher = hasTeacherUser
+    ? users.some(
+        (u) =>
+          u.id === input.teacherUserId &&
+          u.institutionId === input.institutionId &&
+          u.isActive,
+      )
+    : employees.some(
+        (employee) =>
+          employee.id === input.teacherEmployeeId &&
+          employee.institutionId === input.institutionId &&
+          employee.employeeType === "faculty" &&
+          employee.status === "active",
+      );
   if (!validOffering || !validTeacher) {
     throw new Error(
-      "Course offering and active teacher must belong to the same college.",
+      "Course offering and active teacher or faculty employee must belong to the same college.",
     );
   }
 
   const duplicate = existing.some(
     (a) =>
       a.courseOfferingId === input.courseOfferingId &&
-      a.teacherUserId === input.teacherUserId,
+      ((input.teacherUserId && a.teacherUserId === input.teacherUserId) ||
+        (input.teacherEmployeeId &&
+          a.teacherEmployeeId === input.teacherEmployeeId)),
   );
   if (duplicate) {
     throw new Error("Teacher is already allocated to this course offering.");
@@ -176,7 +281,32 @@ export function createAllocationRecord(
   return {
     id: `alloc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     ...input,
+    teacherUserId: input.teacherUserId ?? null,
+    teacherEmployeeId: input.teacherEmployeeId ?? null,
   };
+}
+
+export function updateAllocationRecord(
+  id: string,
+  input: CreateAllocationInput,
+  existing: CourseAllocation[],
+  offerings: CourseOffering[],
+  users: ManagedUser[],
+  employees: EmployeeRecord[] = [],
+): CourseAllocation {
+  const allocation = existing.find((item) => item.id === id);
+  if (!allocation || allocation.institutionId !== input.institutionId) {
+    throw new Error("Teacher allocation does not belong to this college.");
+  }
+
+  const updated = createAllocationRecord(
+    input,
+    existing.filter((item) => item.id !== id),
+    offerings,
+    users,
+    employees,
+  );
+  return { ...updated, id };
 }
 
 export function transitionCourseOfferingStatusRecord(
@@ -190,6 +320,27 @@ export function transitionCourseOfferingStatusRecord(
     ...offering,
     status: nextStatus,
   };
+}
+
+export function updateTimetableSlotRecord(
+  id: string,
+  input: CreateTimetableSlotInput,
+  existing: TimetableSlot[],
+  offerings: CourseOffering[],
+  allocations: CourseAllocation[] = [],
+): TimetableSlot {
+  const slot = existing.find((item) => item.id === id);
+  if (!slot || slot.institutionId !== input.institutionId) {
+    throw new Error("Timetable slot does not belong to this college.");
+  }
+
+  const updated = createTimetableSlotRecord(
+    input,
+    existing.filter((item) => item.id !== id),
+    offerings,
+    allocations,
+  );
+  return { ...updated, id };
 }
 
 export function createTimetableSlotRecord(
@@ -230,7 +381,14 @@ export function createTimetableSlotRecord(
             a.institutionId === input.institutionId &&
             a.courseOfferingId === input.courseOfferingId,
         )
-        .map((a) => a.teacherUserId),
+        .map((allocation) =>
+          allocation.teacherUserId
+            ? `user:${allocation.teacherUserId}`
+            : allocation.teacherEmployeeId
+              ? `employee:${allocation.teacherEmployeeId}`
+              : null,
+        )
+        .filter((teacher): teacher is string => teacher !== null),
     );
     if (targetTeachers.size > 0) {
       const teacherClash = existing.some((slot) => {
@@ -242,9 +400,17 @@ export function createTimetableSlotRecord(
           return false;
         }
         return allocations.some(
-          (a) =>
-            a.courseOfferingId === slot.courseOfferingId &&
-            targetTeachers.has(a.teacherUserId),
+          (allocation) => {
+            if (allocation.courseOfferingId !== slot.courseOfferingId) {
+              return false;
+            }
+            const teacherKey = allocation.teacherUserId
+              ? `user:${allocation.teacherUserId}`
+              : allocation.teacherEmployeeId
+                ? `employee:${allocation.teacherEmployeeId}`
+                : null;
+            return teacherKey !== null && targetTeachers.has(teacherKey);
+          },
         );
       });
       if (teacherClash) {

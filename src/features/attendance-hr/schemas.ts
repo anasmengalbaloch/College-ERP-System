@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidPakistaniIdentityNumber } from "@/lib/pakistan-identity";
 
 export const markStudentAttendanceSchema = z.object({
   institutionId: z.string().min(1, "Select a college."),
@@ -36,7 +37,8 @@ export const createEmployeeSchema = z.object({
   departmentId: z.string().nullable().optional(),
   employeeCode: z.string().trim().min(3, "Employee code is required."),
   fullName: z.string().trim().min(3, "Full name is required."),
-  cnic: z.string().trim().min(5, "CNIC is required."),
+  identityCountry: z.enum(["PK", "OTHER"]).default("PK"),
+  cnic: z.string().trim().min(1, "Enter an identity number."),
   email: z.string().trim().email("Enter a valid email address."),
   phone: z.string().trim().min(7, "Phone number is required."),
   designation: z.string().trim().min(2, "Designation is required."),
@@ -47,6 +49,17 @@ export const createEmployeeSchema = z.object({
   experienceYears: z.number().min(0).max(60),
   joiningDate: z.string().min(1, "Joining date is required."),
   baseSalaryPkr: z.number().min(0, "Base salary cannot be negative."),
+}).superRefine((data, ctx) => {
+  if (
+    data.identityCountry === "PK" &&
+    !isValidPakistaniIdentityNumber(data.cnic)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["cnic"],
+      message: "Enter all 13 CNIC digits (e.g. 54400-1234567-1).",
+    });
+  }
 });
 
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;

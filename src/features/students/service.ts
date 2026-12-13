@@ -3,6 +3,7 @@ import type {
   DegreeProgram,
 } from "@/features/college-structure/types";
 import type { Institution } from "@/types/erp";
+import { assertValidIdentityNumber } from "@/lib/pakistan-identity";
 import type {
   AdmissionApplicationInput,
   PreviousAcademicInput,
@@ -64,6 +65,7 @@ export function createAdmissionApplicationRecord(
   existing: AdmissionApplication[],
   institutions: Institution[],
 ): AdmissionApplication {
+  assertValidIdentityNumber(input.identityCountry, input.cnicOrBForm);
   const college = institutions.find((i) => i.id === input.institutionId);
   const code = college?.code ?? "COL";
   const seq =
@@ -76,6 +78,7 @@ export function createAdmissionApplicationRecord(
     fullName: input.fullName,
     fatherName: input.fatherName,
     cnicOrBForm: input.cnicOrBForm,
+    identityCountry: input.identityCountry,
     email: input.email.toLowerCase(),
     phone: input.phone,
     gender: input.gender,
@@ -110,6 +113,7 @@ export function createStudentRecord(params: {
     admissionSource = "manual",
   } = params;
 
+  assertValidIdentityNumber(input.identityCountry, input.cnicOrBForm);
   const college = institutions.find((i) => i.id === input.institutionId);
   const program = programs.find(
     (p) => p.id === input.programId && p.institutionId === input.institutionId,
@@ -129,11 +133,12 @@ export function createStudentRecord(params: {
   const duplicateCnic = existingStudents.some(
     (s) =>
       s.institutionId === input.institutionId &&
+      (s.identityCountry ?? "PK") === input.identityCountry &&
       s.cnicOrBForm === input.cnicOrBForm,
   );
   if (duplicateCnic) {
     throw new Error(
-      `A student with CNIC/B-Form "${input.cnicOrBForm}" is already registered in this college.`,
+      `A student with this identity number "${input.cnicOrBForm}" is already registered in this college.`,
     );
   }
 
@@ -161,6 +166,7 @@ export function createStudentRecord(params: {
     fullName: input.fullName,
     fatherName: input.fatherName,
     cnicOrBForm: input.cnicOrBForm,
+    identityCountry: input.identityCountry,
     dateOfBirth: input.dateOfBirth,
     gender: input.gender,
     email: input.email.toLowerCase(),

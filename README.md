@@ -23,6 +23,10 @@ Complete architecture and planning docs are maintained in [`docs/`](./docs/):
 
 ## Local Development
 
+The app runs with local mock data by default, even if Supabase credentials are present.
+Mock changes are saved in this browser's local storage. Supabase is only enabled when
+`NEXT_PUBLIC_DATA_MODE="live"` is explicitly set with valid credentials.
+
 ```bash
 npm install
 npm run dev

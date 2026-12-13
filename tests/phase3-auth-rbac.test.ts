@@ -52,6 +52,90 @@ describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
     );
   });
 
+  it("allows platform admins to manage college structure, academics, exams, results, and admissions", () => {
+    const platformAdmin = {
+      id: "usr-platform-admin",
+      fullName: "Platform Admin",
+      email: "platform@example.com",
+      phone: "",
+      designation: "Platform Admin",
+      role: "platform_super_admin" as const,
+      roles: ["platform_super_admin" as const],
+      organization: "Quick Campus",
+      institutionId: null,
+    };
+
+    for (const action of ["create", "read", "update", "delete"] as const) {
+      assert.equal(
+        hasModulePermission(platformAdmin, "college_structure", action),
+        true,
+      );
+    }
+    for (const action of ["create", "read", "update", "delete"] as const) {
+      assert.equal(hasModulePermission(platformAdmin, "academics", action), true);
+    }
+    for (const moduleKey of [
+      "admissions_students",
+      "examinations",
+      "results_transcripts",
+    ] as const) {
+      for (const action of [
+        "create",
+        "read",
+        "update",
+        "delete",
+        "approve",
+      ] as const) {
+        assert.equal(
+          hasModulePermission(platformAdmin, moduleKey, action),
+          true,
+        );
+      }
+      for (const action of ["create", "delete"] as const) {
+        assert.doesNotThrow(() =>
+          assertTenantPermission({
+            actor: platformAdmin,
+            module: moduleKey,
+            action,
+            targetInstitutionId: "inst-qgc-01",
+          }),
+        );
+      }
+    }
+    assert.doesNotThrow(() =>
+      assertTenantPermission({
+        actor: platformAdmin,
+        module: "college_structure",
+        action: "create",
+        targetInstitutionId: "inst-qgc-01",
+      }),
+    );
+    assert.doesNotThrow(() =>
+      assertTenantPermission({
+        actor: platformAdmin,
+        module: "academics",
+        action: "create",
+        targetInstitutionId: "inst-qgc-01",
+      }),
+    );
+    assert.doesNotThrow(() =>
+      assertTenantPermission({
+        actor: platformAdmin,
+        module: "college_structure",
+        action: "update",
+        targetInstitutionId: "inst-qgc-01",
+      }),
+    );
+    assert.doesNotThrow(() =>
+      assertTenantPermission({
+        actor: platformAdmin,
+        module: "college_structure",
+        action: "delete",
+        targetInstitutionId: "inst-qgc-01",
+      }),
+    );
+  });
+
   it("enforces route-level RBAC guards per role", () => {
     assert.equal(
       canAccessRoute({ role: "platform_super_admin" }, "/colleges").allowed,
@@ -78,6 +162,59 @@ describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
       canAccessRoute({ role: "student" }, "/dashboard").allowed,
       true,
     );
+  });
+
+  it("allows college admins and admission officers to manage student records", () => {
+    const collegeAdmin = {
+      id: "usr-college-admin",
+      fullName: "College Admin",
+      email: "admin@example.com",
+      phone: "",
+      designation: "College Admin",
+      role: "college_admin" as const,
+      roles: ["college_admin" as const],
+      organization: "Quick Campus",
+      institutionId: "inst-qgc-01",
+    };
+    for (const moduleKey of [
+      "admissions_students",
+      "examinations",
+      "results_transcripts",
+    ] as const) {
+      for (const action of [
+        "create",
+        "read",
+        "update",
+        "delete",
+        "approve",
+      ] as const) {
+        assert.equal(
+          hasModulePermission(collegeAdmin, moduleKey, action),
+          true,
+        );
+      }
+    }
+
+    assert.equal(
+      hasModulePermission(
+        { role: "exam_controller" },
+        "results_transcripts",
+        "delete",
+      ),
+      true,
+    );
+    for (const action of [
+      "create",
+      "read",
+      "update",
+      "delete",
+      "approve",
+    ] as const) {
+      assert.equal(
+        hasModulePermission(["admission_officer"], "admissions_students", action),
+        true,
+      );
+    }
   });
 
   it("blocks unauthenticated, unauthorized, and cross-tenant mutations via assertTenantPermission", () => {
@@ -181,6 +318,31 @@ describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
   it("reports Supabase SSR config safely as unconfigured when env placeholders are used", () => {
     const cfg = getSupabaseEnvConfig();
     assert.equal(cfg.isConfigured, false);
+  });
+
+  it("uses mock mode by default and requires an explicit live-mode opt-in", () => {
+    const credentials = {
+      url: "https://college-erp.supabase.co",
+      anonKey: "publishable-test-key",
+    };
+
+    assert.equal(
+      getSupabaseEnvConfig({ ...credentials, dataMode: "mock" }).isConfigured,
+      false,
+    );
+    assert.equal(getSupabaseEnvConfig(credentials).isConfigured, false);
+    assert.equal(
+      getSupabaseEnvConfig({ ...credentials, dataMode: "live" }).isConfigured,
+      true,
+    );
+    assert.equal(
+      getSupabaseEnvConfig({
+        url: "https://YOUR_PROJECT_REF.supabase.co",
+        anonKey: "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY",
+        dataMode: "live",
+      }).isConfigured,
+      false,
+    );
   });
 
   it("identifies public auth routes vs protected ERP routes in proxy-session", () => {

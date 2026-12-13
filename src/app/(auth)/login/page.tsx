@@ -21,6 +21,7 @@ function getSafeRedirectTarget(): string {
 export default function LoginPage() {
   const router = useRouter();
   const { login, managedUsers, switchDemoUser } = useErp();
+  const isSupabaseLive = getSupabaseEnvConfig().isConfigured;
 
   const [email, setEmail] = useState("superadmin@quickcampus.online");
   const [password, setPassword] = useState("QuickCampus@2026");
@@ -37,8 +38,7 @@ export default function LoginPage() {
 
     setSubmitting(true);
     try {
-      const { isConfigured } = getSupabaseEnvConfig();
-      if (isConfigured) {
+      if (isSupabaseLive) {
         const supabase = createSupabaseBrowserClient();
         const { error: authError } = await supabase.auth.signInWithPassword({
           email: parsed.data.email,
@@ -63,6 +63,11 @@ export default function LoginPage() {
   };
 
   const handleQuickPersona = (userId: string) => {
+    if (isSupabaseLive) {
+      setError("Quick test personas are only available in local mock mode.");
+      return;
+    }
+
     const result = switchDemoUser(userId);
     if (!result.ok) {
       setError(result.error ?? "Unable to sign in with selected persona.");
@@ -167,7 +172,9 @@ export default function LoginPage() {
             </form>
 
             <p className="mt-5 text-center text-xs text-slate-500">
-              Local RBAC session active; connects to Supabase Auth (`@supabase/ssr`) when env keys are added.
+              {isSupabaseLive
+                ? "Supabase live mode is enabled. Sign in with an assigned account."
+                : "Local mock mode is active. No Supabase connection is used."}
             </p>
           </div>
 
@@ -179,7 +186,9 @@ export default function LoginPage() {
               </h3>
             </div>
             <p className="mt-2 text-xs text-slate-400">
-              Click any account to sign in immediately and test role-based menus, guards, and college isolation:
+              {isSupabaseLive
+                ? "Test personas are disabled while Supabase live mode is enabled."
+                : "Click any account to sign in immediately and test role-based menus, guards, and college isolation:"}
             </p>
             <div className="mt-4 max-h-72 space-y-2 overflow-y-auto pr-1">
               {managedUsers.map((u) => (
@@ -187,7 +196,8 @@ export default function LoginPage() {
                   key={u.id}
                   type="button"
                   onClick={() => handleQuickPersona(u.id)}
-                  className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5 text-left transition hover:border-teal-500/50 hover:bg-slate-800"
+                  disabled={isSupabaseLive}
+                  className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5 text-left transition hover:border-teal-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-white">

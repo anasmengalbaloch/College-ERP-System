@@ -98,35 +98,39 @@ export default function CollegesPage() {
             />
           </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as InstitutionStatus | "all")
-            }
-            aria-label="Filter by status"
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="pending">Pending Approval</option>
-            <option value="suspended">Suspended</option>
-            <option value="inactive">Inactive</option>
-          </select>
+          <label className="block text-[10px] font-semibold text-slate-600">
+            College Status
+            <select
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as InstitutionStatus | "all")
+              }
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="pending">Pending Approval</option>
+              <option value="suspended">Suspended</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </label>
 
-          <select
-            value={programFilter}
-            onChange={(e) =>
-              setProgramFilter(e.target.value as DegreeLevel | "all")
-            }
-            aria-label="Filter by degree program"
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-          >
-            <option value="all">All Degree Programs</option>
-            <option value="BS">BS (4-Year)</option>
-            <option value="ADP">ADP (2-Year)</option>
-            <option value="MS">MS / Postgraduate</option>
-            <option value="OTHER">Other Programs</option>
-          </select>
+          <label className="block text-[10px] font-semibold text-slate-600">
+            Degree Program
+            <select
+              value={programFilter}
+              onChange={(e) =>
+                setProgramFilter(e.target.value as DegreeLevel | "all")
+              }
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+            >
+              <option value="all">All Degree Programs</option>
+              <option value="BS">BS (4-Year)</option>
+              <option value="ADP">ADP (2-Year)</option>
+              <option value="MS">MS / Postgraduate</option>
+              <option value="OTHER">Other Programs</option>
+            </select>
+          </label>
         </div>
       </div>
 

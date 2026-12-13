@@ -13,10 +13,14 @@ CREATE TABLE public.grading_policies (
   cgpa_scale numeric(4,2) NOT NULL DEFAULT 4.00 CHECK (cgpa_scale > 0),
   passing_percentage numeric(5,2) NOT NULL DEFAULT 50.00
     CHECK (passing_percentage >= 0 AND passing_percentage <= 100),
+  percentage_rounding text NOT NULL DEFAULT 'two_decimals'
+    CHECK (percentage_rounding IN ('two_decimals', 'nearest_integer')),
   repeat_course_rule text NOT NULL DEFAULT 'latest_attempt'
     CHECK (repeat_course_rule IN ('latest_attempt', 'highest_grade', 'average_attempts')),
   include_transfer_in_cgpa boolean NOT NULL DEFAULT false,
   require_separate_mid_final_pass boolean NOT NULL DEFAULT false,
+  report_marks_on_transcript boolean NOT NULL DEFAULT true,
+  promotion_cgpa_by_semester numeric(4,2)[] NOT NULL DEFAULT '{}',
   is_active boolean NOT NULL DEFAULT true,
   confirmed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   confirmed_at timestamptz,
@@ -41,6 +45,7 @@ CREATE TABLE public.grading_scale_rules (
   max_percentage numeric(5,2) NOT NULL CHECK (max_percentage >= min_percentage AND max_percentage <= 100),
   letter_grade text NOT NULL,
   grade_point numeric(4,2) NOT NULL CHECK (grade_point >= 0),
+  grade_point_increment numeric(4,2) NOT NULL DEFAULT 0 CHECK (grade_point_increment >= 0),
   is_passing boolean NOT NULL DEFAULT true,
   remarks text,
   created_at timestamptz NOT NULL DEFAULT now()
