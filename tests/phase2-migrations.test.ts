@@ -13,6 +13,7 @@ const MIGRATION_FILES = [
   "202612110001_core_platform_rbac.sql",
   "202612110002_academics_students.sql",
   "202612110003_exams_finance_hr_library.sql",
+  "202612130001_intermediate_programs.sql",
 ];
 
 function readAllMigrations(): { filename: string; sql: string }[] {
@@ -23,7 +24,7 @@ function readAllMigrations(): { filename: string; sql: string }[] {
 }
 
 describe("Phase 2 — PostgreSQL Migrations & Multi-Tenant RLS Security", () => {
-  it("contains all 3 ordered migration files and defines 48 core tables", () => {
+  it("contains all 4 ordered migration files and defines 48 core tables", () => {
     const migrations = readAllMigrations();
     const combinedSql = migrations.map((m) => m.sql).join("\n");
 
@@ -161,7 +162,7 @@ describe("Phase 2 — PostgreSQL Migrations & Multi-Tenant RLS Security", () => 
       sql: fs.readFileSync(path.join(MIGRATIONS_DIR, filename), "utf8"),
     }));
     const { migrations, tables } = parseMigrationMetadata(files);
-    assert.equal(migrations.length, 3);
+    assert.equal(migrations.length, 4);
     assert.equal(tables.length, 48);
 
     const crossTenant = simulateRlsMatrix({
@@ -190,5 +191,11 @@ describe("Phase 2 — PostgreSQL Migrations & Multi-Tenant RLS Security", () => 
     assert.equal(auditRow.selectAllowed, true);
     assert.equal(auditRow.updateAllowed, false);
     assert.equal(auditRow.deleteAllowed, false);
+  });
+
+  it("allows Intermediate programs to use two annual parts without credit hours", () => {
+    const migration = readAllMigrations()[3]?.sql ?? "";
+    assert.match(migration, /'INTERMEDIATE'/);
+    assert.match(migration, /min_credit_hours = 0/);
   });
 });

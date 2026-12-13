@@ -24,10 +24,40 @@ export const createProgramSchema = z.object({
     .max(16, "Program code max 16 characters")
     .regex(/^[A-Za-z0-9-]+$/, "Use letters, numbers, or hyphens only"),
   name: z.string().trim().min(3, "Program title is required"),
-  degreeLevel: z.enum(["BS", "ADP", "MS", "OTHER"]),
+  degreeLevel: z.enum(["BS", "ADP", "MS", "OTHER", "INTERMEDIATE"]),
   totalSemesters: z.coerce.number().int().min(1).max(16),
   durationYears: z.coerce.number().min(0.5).max(8),
-  minCreditHours: z.coerce.number().int().min(12).max(240),
+  minCreditHours: z.coerce.number().int().min(0).max(240),
+}).superRefine((program, context) => {
+  if (program.degreeLevel === "INTERMEDIATE") {
+    if (program.totalSemesters !== 2) {
+      context.addIssue({
+        code: "custom",
+        message: "Intermediate programs must have Part I and Part II.",
+        path: ["totalSemesters"],
+      });
+    }
+    if (program.durationYears !== 2) {
+      context.addIssue({
+        code: "custom",
+        message: "Intermediate programs must have a two-year duration.",
+        path: ["durationYears"],
+      });
+    }
+    if (program.minCreditHours !== 0) {
+      context.addIssue({
+        code: "custom",
+        message: "Intermediate programs do not use credit hours.",
+        path: ["minCreditHours"],
+      });
+    }
+  } else if (program.minCreditHours < 12) {
+    context.addIssue({
+      code: "custom",
+      message: "Degree programs must require at least 12 credit hours.",
+      path: ["minCreditHours"],
+    });
+  }
 });
 
 export type CreateProgramInput = z.infer<typeof createProgramSchema>;

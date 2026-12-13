@@ -36,6 +36,21 @@ const SEMESTER_STATUS_BADGE: Record<SemesterStatus, string> = {
   completed: "bg-indigo-50 text-indigo-700",
 };
 
+const PROGRAM_DEFAULTS: Record<
+  DegreeLevel,
+  { totalSemesters: string; durationYears: string; minCreditHours: string }
+> = {
+  BS: { totalSemesters: "8", durationYears: "4", minCreditHours: "132" },
+  ADP: { totalSemesters: "4", durationYears: "2", minCreditHours: "66" },
+  MS: { totalSemesters: "4", durationYears: "2", minCreditHours: "30" },
+  OTHER: { totalSemesters: "2", durationYears: "1", minCreditHours: "12" },
+  INTERMEDIATE: {
+    totalSemesters: "2",
+    durationYears: "2",
+    minCreditHours: "0",
+  },
+};
+
 export default function CollegeSetupPage() {
   const {
     user,
@@ -115,6 +130,7 @@ export default function CollegeSetupPage() {
   const [totalSemesters, setTotalSemesters] = useState("8");
   const [durationYears, setDurationYears] = useState("4");
   const [minCreditHours, setMinCreditHours] = useState("132");
+  const isIntermediateProgram = degreeLevel === "INTERMEDIATE";
 
   // Session form state
   const [sessCode, setSessCode] = useState("");
@@ -283,7 +299,7 @@ export default function CollegeSetupPage() {
       degreeLevel,
       totalSemesters,
       durationYears,
-      minCreditHours,
+      minCreditHours: isIntermediateProgram ? "0" : minCreditHours,
     });
     if (!parsed.success) {
       setFeedback({
@@ -748,19 +764,25 @@ export default function CollegeSetupPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Degree Level
+                    Program Level
                   </label>
                   <select
                     value={degreeLevel}
-                    onChange={(e) =>
-                      setDegreeLevel(e.target.value as DegreeLevel)
-                    }
+                    onChange={(e) => {
+                      const level = e.target.value as DegreeLevel;
+                      const defaults = PROGRAM_DEFAULTS[level];
+                      setDegreeLevel(level);
+                      setTotalSemesters(defaults.totalSemesters);
+                      setDurationYears(defaults.durationYears);
+                      setMinCreditHours(defaults.minCreditHours);
+                    }}
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600"
                   >
                     <option value="BS">BS</option>
                     <option value="ADP">ADP</option>
                     <option value="MS">MS</option>
                     <option value="OTHER">OTHER</option>
+                    <option value="INTERMEDIATE">Intermediate / HSSC</option>
                   </select>
                 </div>
               </div>
@@ -772,14 +794,22 @@ export default function CollegeSetupPage() {
                   type="text"
                   value={progName}
                   onChange={(e) => setProgName(e.target.value)}
-                  placeholder="BS English"
+                  placeholder={
+                    isIntermediateProgram
+                      ? "Intermediate Pre-Medical"
+                      : "BS English"
+                  }
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div
+                className={`grid gap-2 ${
+                  isIntermediateProgram ? "grid-cols-2" : "grid-cols-3"
+                }`}
+              >
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700">
-                    Semesters
+                    {isIntermediateProgram ? "Annual Parts" : "Semesters"}
                   </label>
                   <input
                     type="number"
@@ -800,17 +830,24 @@ export default function CollegeSetupPage() {
                     className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm outline-none focus:border-teal-600"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700">
-                    Min Credits
-                  </label>
-                  <input
-                    type="number"
-                    value={minCreditHours}
-                    onChange={(e) => setMinCreditHours(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm outline-none focus:border-teal-600"
-                  />
-                </div>
+                {!isIntermediateProgram && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Min Credits
+                    </label>
+                    <input
+                      type="number"
+                      value={minCreditHours}
+                      onChange={(e) => setMinCreditHours(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm outline-none focus:border-teal-600"
+                    />
+                  </div>
+                )}
+                {isIntermediateProgram && (
+                  <p className="col-span-2 text-[11px] text-slate-500">
+                    Annual Part I and Part II; credit hours are not used.
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <button
@@ -882,8 +919,9 @@ export default function CollegeSetupPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-xs text-slate-600">
-                        {prog.totalSemesters} Semesters • {prog.durationYears} Yrs
-                        • {prog.minCreditHours} Cr.Hrs
+                        {prog.degreeLevel === "INTERMEDIATE"
+                        ? "Part I & II • 2 Yrs • Annual"
+                        : `${prog.totalSemesters} Semesters • ${prog.durationYears} Yrs • ${prog.minCreditHours} Cr.Hrs`}
                       </td>
                       {(canUpdate || canDelete) && (
                         <td className="px-5 py-3.5 text-right">

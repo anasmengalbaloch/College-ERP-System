@@ -14,7 +14,7 @@ export type InstitutionStatus = "active" | "pending" | "suspended" | "inactive";
 
 export type SubscriptionTier = "starter" | "standard" | "enterprise" | "trial";
 
-export type DegreeLevel = "BS" | "ADP" | "MS" | "OTHER";
+export type DegreeLevel = "BS" | "ADP" | "MS" | "OTHER" | "INTERMEDIATE";
 
 export interface GradingPolicySummary {
   scaleName: string;

@@ -36,6 +36,12 @@ describe("Phase 1 — Institutions Domain & Validation", () => {
     const msPrograms = filterInstitutions(MOCK_INSTITUTIONS, { program: "MS" });
     assert.equal(msPrograms.length, 1);
     assert.equal(msPrograms[0]?.code, "NPG-ISB");
+
+    const intermediatePrograms = filterInstitutions(MOCK_INSTITUTIONS, {
+      program: "INTERMEDIATE",
+    });
+    assert.equal(intermediatePrograms.length, 1);
+    assert.equal(intermediatePrograms[0]?.code, "QGC-QTA");
   });
 
   it("validates and registers a new college while preventing duplicate codes", () => {
@@ -50,7 +56,7 @@ describe("Phase 1 — Institutions Domain & Validation", () => {
       contactEmail: "admin@bsdc.edu.pk",
       contactPhone: "+92 81 1234567",
       subscriptionTier: "standard",
-      supportedPrograms: ["BS", "ADP"],
+      supportedPrograms: ["BS", "ADP", "INTERMEDIATE"],
       initialStatus: "pending",
       challanPrefix: "bsdc",
     });

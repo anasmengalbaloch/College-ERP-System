@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-export const degreeLevelSchema = z.enum(["BS", "ADP", "MS", "OTHER"]);
+export const degreeLevelSchema = z.enum([
+  "BS",
+  "ADP",
+  "MS",
+  "OTHER",
+  "INTERMEDIATE",
+]);
 export const institutionStatusSchema = z.enum(["active", "pending", "suspended", "inactive"]);
 export const subscriptionTierSchema = z.enum(["starter", "standard", "enterprise", "trial"]);
 

@@ -15,7 +15,13 @@ interface RegisterCollegeModalProps {
   onCreated?: (collegeId: string) => void;
 }
 
-const DEGREE_OPTIONS: DegreeLevel[] = ["BS", "ADP", "MS", "OTHER"];
+const DEGREE_OPTIONS: DegreeLevel[] = [
+  "BS",
+  "ADP",
+  "MS",
+  "OTHER",
+  "INTERMEDIATE",
+];
 const TIER_OPTIONS: SubscriptionTier[] = ["trial", "starter", "standard", "enterprise"];
 
 export function RegisterCollegeModal({
@@ -277,7 +283,7 @@ export function RegisterCollegeModal({
 
         <div>
           <span className="block text-xs font-semibold text-slate-700">
-            Supported Degree Programs
+            Supported Programs
           </span>
           <div className="mt-2 flex flex-wrap gap-2">
             {DEGREE_OPTIONS.map((level) => {
@@ -293,7 +299,7 @@ export function RegisterCollegeModal({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  {level}
+                  {level === "INTERMEDIATE" ? "Intermediate / HSSC" : level}
                 </button>
               );
             })}

@@ -27,7 +27,7 @@ export const MOCK_INSTITUTIONS: Institution[] = [
     website: "https://quettahorizon.edu.pk",
     status: "active",
     subscriptionTier: "enterprise",
-    supportedPrograms: ["BS", "ADP"],
+    supportedPrograms: ["BS", "ADP", "INTERMEDIATE"],
     departmentsCount: 8,
     studentsCount: 1840,
     facultyCount: 74,

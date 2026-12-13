@@ -1,7 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { MOCK_COURSES, MOCK_COURSE_OFFERINGS } from "@/features/academics/mock-data";
-import { MOCK_SEMESTERS } from "@/features/college-structure/mock-data";
+import {
+  MOCK_PROGRAMS,
+  MOCK_SEMESTERS,
+} from "@/features/college-structure/mock-data";
+import { MOCK_STUDY_SCHEMES } from "@/features/academics/mock-data";
 import {
   DEFAULT_4_0_SCALE_RULES,
   MOCK_ASSESSMENTS,
@@ -12,6 +16,7 @@ import {
 } from "@/features/exams/mock-data";
 import {
   applyResultCorrectionRecord,
+  buildOfficialTranscriptView,
   buildSemesterGazette,
   buildStudentTranscript,
   createAssessmentRecords,
@@ -473,6 +478,161 @@ describe("Phase 7 — Examinations, Marks Verification, GPA/CGPA, Gazette & Tran
     assert.equal(transcript.earnedInstitutionalCredits, 3);
     assert.equal(transcript.transferredCredits, 6);
     assert.equal(transcript.totalCompletedCredits, 9);
+  });
+
+  it("builds official transcript views for ADP, BS, and annual Intermediate", () => {
+    const zainab = MOCK_STUDENTS.find((student) => student.id === "std-qgc-01")!;
+    const program = MOCK_PROGRAMS.find(
+      (item) => item.id === zainab.programId,
+    )!;
+    const transcript = buildStudentTranscript({
+      student: zainab,
+      results: MOCK_COMPILED_RESULTS,
+      semesters: MOCK_SEMESTERS,
+      courses: MOCK_COURSES,
+      transferCredits: MOCK_TRANSFER_CREDITS,
+      policy: MOCK_GRADING_POLICIES[0],
+    });
+    const fourYearView = buildOfficialTranscriptView({
+      student: zainab,
+      program,
+      results: MOCK_COMPILED_RESULTS,
+      semesters: MOCK_SEMESTERS,
+      courses: MOCK_COURSES,
+      courseOfferings: MOCK_COURSE_OFFERINGS,
+      studySchemes: MOCK_STUDY_SCHEMES,
+      policy: MOCK_GRADING_POLICIES[0],
+      cumulativeCgpa: transcript.cumulativeCgpa,
+    });
+
+    assert.equal(fourYearView.semesters.length, 8);
+    assert.equal(fourYearView.semesters[0].courses[0]?.courseCode, "CS-101");
+    assert.equal(fourYearView.semesters[1].courses[0]?.obtainedMarks, null);
+    assert.equal(fourYearView.semesters[1].courses[0]?.totalMarks, 100);
+    assert.equal(fourYearView.semesters[4].courses.length, 0);
+    assert.equal(fourYearView.totalMarks, 100);
+    assert.equal(fourYearView.percentage, 88);
+    assert.equal(fourYearView.overallGrade, "A");
+
+    const adpProgram = MOCK_PROGRAMS.find(
+      (item) => item.degreeLevel === "ADP",
+    )!;
+    const twoYearView = buildOfficialTranscriptView({
+      student: { ...zainab, programId: adpProgram.id },
+      program: adpProgram,
+      results: [],
+      semesters: MOCK_SEMESTERS,
+      courses: MOCK_COURSES,
+      courseOfferings: MOCK_COURSE_OFFERINGS,
+      studySchemes: [],
+      policy: MOCK_GRADING_POLICIES[0],
+      cumulativeCgpa: 0,
+    });
+
+    assert.equal(twoYearView.semesters.length, 4);
+    assert.equal(twoYearView.remarks, "RESULT PENDING");
+
+    const intermediateProgram = {
+      ...adpProgram,
+      id: "prog-qgc-intermediate",
+      degreeLevel: "INTERMEDIATE" as const,
+      totalSemesters: 2,
+      durationYears: 2,
+      minCreditHours: 0,
+    };
+    const partOne = {
+      ...MOCK_SEMESTERS[0],
+      id: "sem-hssc-1",
+      programId: intermediateProgram.id,
+      semesterNumber: 1,
+      title: "Part I",
+    };
+    const partTwo = {
+      ...partOne,
+      id: "sem-hssc-2",
+      semesterNumber: 2,
+      title: "Part II",
+    };
+    const intermediateResults = [
+      {
+        ...MOCK_COMPILED_RESULTS[0],
+        id: "res-hssc-part-1",
+        semesterId: partOne.id,
+        studentId: zainab.id,
+        totalMaxMarks: 550,
+        totalObtainedMarks: 420,
+        isPass: true,
+      },
+      {
+        ...MOCK_COMPILED_RESULTS[0],
+        id: "res-hssc-part-2",
+        semesterId: partTwo.id,
+        studentId: zainab.id,
+        totalMaxMarks: 550,
+        totalObtainedMarks: 430,
+        isPass: true,
+      },
+    ];
+    const intermediateView = buildOfficialTranscriptView({
+      student: { ...zainab, programId: intermediateProgram.id },
+      program: intermediateProgram,
+      results: intermediateResults,
+      semesters: [partOne, partTwo],
+      courses: MOCK_COURSES,
+      courseOfferings: MOCK_COURSE_OFFERINGS,
+      studySchemes: [],
+      policy: undefined,
+      cumulativeCgpa: 0,
+    });
+
+    assert.deepEqual(
+      intermediateView.semesters.map((term) => term.semesterNumber),
+      [1, 2],
+    );
+    assert.equal(intermediateView.totalMarks, 1100);
+    assert.equal(intermediateView.obtainedMarks, 850);
+    assert.equal(intermediateView.percentage, 77);
+    assert.equal(intermediateView.remarks, "PASS");
+
+    const failingIntermediateView = buildOfficialTranscriptView({
+      student: { ...zainab, programId: intermediateProgram.id },
+      program: intermediateProgram,
+      results: [
+        intermediateResults[0],
+        { ...intermediateResults[1], isPass: false },
+      ],
+      semesters: [partOne, partTwo],
+      courses: MOCK_COURSES,
+      courseOfferings: MOCK_COURSE_OFFERINGS,
+      studySchemes: [],
+      policy: undefined,
+      cumulativeCgpa: 0,
+    });
+    assert.equal(failingIntermediateView.remarks, "FAIL");
+  });
+
+  it("uses the latest semester CGPA when building a transcript", () => {
+    const bilal = MOCK_STUDENTS.find((student) => student.id === "std-qgc-02")!;
+    const latestResult = MOCK_COMPILED_RESULTS.find(
+      (result) => result.studentId === bilal.id,
+    )!;
+    const earlierResult = {
+      ...latestResult,
+      id: "res-earlier-semester",
+      semesterId: "sem-qgc-1",
+      cumulativeCgpa: 2.75,
+      updatedAt: "2026-10-01T10:00:00Z",
+    };
+    const transcript = buildStudentTranscript({
+      student: bilal,
+      results: [earlierResult, latestResult],
+      semesters: MOCK_SEMESTERS,
+      courses: MOCK_COURSES,
+      transferCredits: MOCK_TRANSFER_CREDITS,
+      policy: MOCK_GRADING_POLICIES[0],
+    });
+
+    assert.equal(transcript.cumulativeCgpa, latestResult.cumulativeCgpa);
   });
 
   it("enforces /exams RBAC route access", () => {

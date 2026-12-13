@@ -1242,7 +1242,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           "Created Degree Program",
           "institution",
           `${created.code} — ${created.name}`,
-          `${created.degreeLevel} (${created.totalSemesters} semesters, ${created.minCreditHours} credit hrs).`,
+          created.degreeLevel === "INTERMEDIATE"
+            ? "INTERMEDIATE (Part I and Part II, annual system)."
+            : `${created.degreeLevel} (${created.totalSemesters} semesters, ${created.minCreditHours} credit hrs).`,
         ),
         ...prev.auditEvents,
       ],
@@ -1277,7 +1279,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           "Updated Degree Program",
           "institution",
           `${updated.code} — ${updated.name}`,
-          `${updated.degreeLevel} (${updated.totalSemesters} semesters, ${updated.minCreditHours} credit hrs).`,
+          updated.degreeLevel === "INTERMEDIATE"
+            ? "INTERMEDIATE (Part I and Part II, annual system)."
+            : `${updated.degreeLevel} (${updated.totalSemesters} semesters, ${updated.minCreditHours} credit hrs).`,
         ),
         ...prev.auditEvents,
       ],

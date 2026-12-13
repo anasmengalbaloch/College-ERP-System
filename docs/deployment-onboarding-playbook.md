@@ -70,5 +70,5 @@ When ready to attach live PostgreSQL (`jnqicrrbbjrxmacbaauq`):
    - Passing Percentage & Minimum Attendance Eligibility Threshold (e.g., `75%`)
    - Transfer Credit CGPA Inclusion Rule & Repeat Course Rule (`latest_attempt` / `highest_grade` / `average_attempts`)
 3. **Assign College Leadership Accounts:** From `/users`, create the `principal` and `college_admin` accounts scoped to the new `institution_id`.
-4. **Setup Campus Structure:** College Admin configures Departments, BS/ADP Degree Programs, Academic Sessions, Semesters, and Class Sections on `/college-setup`.
+4. **Setup Campus Structure:** College Admin configures Departments, BS/ADP degree programs, Intermediate/HSSC programs (annual Part I/II), Academic Sessions, Semesters, and Class Sections on `/college-setup`.
 5. **Go-Live:** Enable Admissions Intake (`/students`), Study Schemes & Timetable (`/academics`), Fee Structures (`/finance`), and Staff Directory (`/hr`).

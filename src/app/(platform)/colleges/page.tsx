@@ -116,7 +116,7 @@ export default function CollegesPage() {
           </label>
 
           <label className="block text-[10px] font-semibold text-slate-600">
-            Degree Program
+            Program Type
             <select
               value={programFilter}
               onChange={(e) =>
@@ -124,7 +124,8 @@ export default function CollegesPage() {
               }
               className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
             >
-              <option value="all">All Degree Programs</option>
+              <option value="all">All Programs</option>
+              <option value="INTERMEDIATE">Intermediate / HSSC</option>
               <option value="BS">BS (4-Year)</option>
               <option value="ADP">ADP (2-Year)</option>
               <option value="MS">MS / Postgraduate</option>

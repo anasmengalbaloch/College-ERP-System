@@ -101,6 +101,34 @@ describe("Phase 4 — College Structure, Programs, Sessions & Tenant Isolation",
     );
   });
 
+  it("accepts Intermediate programs as two annual parts without credit hours", () => {
+    const intermediate = createProgramSchema.safeParse({
+      institutionId: "inst-qgc-01",
+      departmentId: "dept-qgc-cs",
+      code: "HSSC-PREMED",
+      name: "Intermediate Pre-Medical",
+      degreeLevel: "INTERMEDIATE",
+      totalSemesters: 2,
+      durationYears: 2,
+      minCreditHours: 0,
+    });
+
+    assert.equal(intermediate.success, true);
+    assert.equal(
+      createProgramSchema.safeParse({
+        institutionId: "inst-qgc-01",
+        departmentId: "dept-qgc-cs",
+        code: "HSSC-INVALID",
+        name: "Intermediate",
+        degreeLevel: "INTERMEDIATE",
+        totalSemesters: 4,
+        durationYears: 2,
+        minCreditHours: 0,
+      }).success,
+      false,
+    );
+  });
+
   it("creates academic sessions, semesters, sections, and transitions semester status", () => {
     const sessionParsed = createAcademicSessionSchema.safeParse({
       institutionId: "inst-qgc-01",
