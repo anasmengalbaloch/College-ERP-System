@@ -25,13 +25,13 @@ export function StatCard({
   accent = "teal",
 }: StatCardProps) {
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:border-slate-300 hover:shadow-sm">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:border-teal-200 hover:shadow-md sm:p-5">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
             {label}
           </p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <p className="mt-2 break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl xl:text-3xl">
             {value}
           </p>
         </div>
@@ -44,7 +44,7 @@ export function StatCard({
           {icon}
         </div>
       </div>
-      <p className="mt-3 text-xs text-slate-500">{hint}</p>
+      <p className="mt-3 text-xs leading-relaxed text-slate-500">{hint}</p>
     </div>
   );
 }

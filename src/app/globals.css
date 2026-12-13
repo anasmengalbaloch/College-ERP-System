@@ -1,16 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --surface-canvas: #f8fafc;
+  color-scheme: light;
+  --surface-canvas: #f3f6fb;
   --surface-card: #ffffff;
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
+  --ink-primary: #17243a;
+  --ink-secondary: #526277;
   --brand-primary: #0f766e;
-  --brand-accent: #4f46e5;
+  --brand-accent: #4b5eb4;
+  --focus-ring: #0f766e;
+}
+
+html {
+  min-width: 320px;
 }
 
 body {
-  background-color: var(--surface-canvas);
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at top left, rgb(20 184 166 / 5%), transparent 34rem),
+    var(--surface-canvas);
   color: var(--ink-primary);
   font-family:
     "Segoe UI",
@@ -21,6 +31,49 @@ body {
     Arial,
     sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgb(20 184 166 / 22%);
+  color: var(--ink-primary);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media screen and (max-width: 1023px) {
+  .overflow-x-auto > table {
+    min-width: 44rem;
+  }
+}
+
+@media screen and (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .relieving-certificate-page {

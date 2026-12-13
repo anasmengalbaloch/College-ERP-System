@@ -55,13 +55,13 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   };
 
   return (
-    <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
+    <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 shadow-xs backdrop-blur-md sm:gap-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 lg:hidden"
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -76,20 +76,20 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
               </span>
             )}
           </div>
-          <p className="hidden truncate text-xs text-slate-500 sm:block">
+          <p className="hidden truncate text-xs text-slate-500 lg:block">
             {BRAND_CONFIG.tagline} • Session {platformSettings.defaultSessionLabel}
           </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
         <div className="hidden items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 md:flex">
           <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
           <select
             aria-label="Switch active test role"
             value={user.id}
             onChange={(e) => handleSwitchPersona(e.target.value)}
-            className="max-w-52 bg-transparent text-xs font-semibold text-indigo-900 outline-none"
+            className="max-w-44 bg-transparent text-xs font-semibold text-indigo-900 outline-none focus-visible:outline-none"
           >
             {managedUsers.map((u) => (
               <option key={u.id} value={u.id} disabled={!u.isActive}>
@@ -105,7 +105,7 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
             type="button"
             onClick={() => setNotifOpen((prev) => !prev)}
             aria-label="Toggle notifications"
-            className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+            className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
           >
             <Bell className="h-4 w-4" />
             {unreadCount > 0 && (
@@ -181,7 +181,7 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
 
         <Link
           href="/profile"
-          className="hidden items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 transition hover:border-slate-300 hover:bg-slate-100 sm:flex"
+          className="hidden items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 transition hover:border-slate-300 hover:bg-slate-100 lg:flex"
         >
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-700 text-xs font-semibold text-white">
             <User className="h-3.5 w-3.5" />
@@ -198,7 +198,8 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
           type="button"
           onClick={handleLogout}
           title="Sign out"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 hover:text-rose-600"
+          aria-label="Sign out"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 sm:w-auto sm:gap-1.5 sm:px-3"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Sign Out</span>
