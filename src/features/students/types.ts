@@ -33,8 +33,13 @@ export interface AdmissionApplication {
   source: AdmissionSource;
   isTransferApplicant: boolean;
   previousInstitution?: string;
-  previousMarksObtained: number;
-  previousMarksTotal: number;
+  previousQualificationTitle?: string;
+  previousBoardOrUniversity?: string;
+  previousPassingYear?: number;
+  previousRollNumber?: string;
+  previousMarksObtained?: number;
+  previousMarksTotal?: number;
+  previousGradeOrDivision?: string;
   status: AdmissionStatus;
   submittedAt: string;
 }

@@ -5,6 +5,8 @@ export const createFeeStructureSchema = z.object({
   programId: z.string().nullable().optional(),
   academicSessionId: z.string().nullable().optional(),
   semesterNumber: z.number().int().min(1).max(12).nullable().optional(),
+  level: z.enum(["intermediate", "bs"]).nullable().optional(),
+  category: z.enum(["science", "arts"]).nullable().optional(),
   feeHead: z.enum([
     "admission",
     "tuition",
@@ -71,6 +73,8 @@ export const generateFeeVoucherSchema = z
     issueDate: z.string().min(1, "Issue date is required."),
     dueDate: z.string().min(1, "Due date is required."),
     lateFeePkr: z.number().min(0).default(0),
+    level: z.enum(["intermediate", "bs"]).nullable().optional(),
+    category: z.enum(["science", "arts"]).nullable().optional(),
     lineItems: z.array(voucherLineItemSchema).optional(),
   })
   .refine((data) => data.dueDate >= data.issueDate, {

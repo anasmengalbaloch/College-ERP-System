@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import {
   createAssessmentSchema,
   createExaminationSchema,
@@ -41,8 +42,10 @@ import type {
   RepeatCourseRule,
 } from "@/features/exams/types";
 import { useErp } from "@/features/platform/erp-context";
+import { getLibraryClearance } from "@/features/library/service";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
-import { cn, formatShortDate } from "@/lib/utils/cn";
+import { openPrintablePdf } from "@/lib/print";
+import { cn, formatCurrencyPkr, formatShortDate } from "@/lib/utils/cn";
 
 type ExamPageTab = "exams" | "marks" | "results" | "policies";
 type OutputDocView = "gazette" | "dmc" | "transcript" | "corrections";
@@ -57,6 +60,7 @@ export default function ExamsPage() {
     courseOfferings,
     students,
     transferCredits,
+    bookIssues,
     gradingPolicies,
     examinations,
     assessments,
@@ -152,9 +156,25 @@ export default function ExamsPage() {
   const scopedOfferings = courseOfferings.filter(
     (o) => o.institutionId === activeInstitutionId,
   );
-  const scopedStudents = students.filter(
+  const institutionStudents = students.filter(
     (s) => s.institutionId === activeInstitutionId,
   );
+  const matchingStudent = institutionStudents.find(
+    (student) => student.email.toLowerCase() === user.email.toLowerCase(),
+  );
+  const scopedStudents = isStudentOnly
+    ? [matchingStudent ?? institutionStudents[0]].filter(
+        (student): student is NonNullable<typeof student> => Boolean(student),
+      )
+    : institutionStudents;
+  const studentLibraryClearance = isStudentOnly && scopedStudents[0]
+    ? getLibraryClearance({
+        borrowerType: "student",
+        borrowerId: scopedStudents[0].id,
+        issues: bookIssues,
+        asOfDate: new Date().toISOString().slice(0, 10),
+      })
+    : null;
   const scopedPolicies = gradingPolicies.filter(
     (p) => p.institutionId === activeInstitutionId,
   );
@@ -170,7 +190,10 @@ export default function ExamsPage() {
   const scopedResults = results.filter(
     (r) =>
       r.institutionId === activeInstitutionId &&
-      (!isStudentOnly || r.status === "published" || r.status === "locked"),
+      (!isStudentOnly ||
+        ((r.status === "published" || r.status === "locked") &&
+          Boolean(studentLibraryClearance?.isCleared) &&
+          scopedStudents.some((student) => student.id === r.studentId))),
   );
   const scopedCorrections = resultCorrections.filter(
     (c) => c.institutionId === activeInstitutionId,
@@ -737,12 +760,21 @@ export default function ExamsPage() {
   const dmcSemester = scopedSemesters.find(
     (s) => s.id === effectiveDmcSemesterId,
   );
+  const showCgpaInGazette = (dmcSemester?.semesterNumber ?? 1) > 1;
   const dmcResults = scopedResults.filter(
     (r) =>
       r.studentId === effectiveDmcStudentId &&
       r.semesterId === effectiveDmcSemesterId,
   );
   const dmcProgram = scopedPrograms.find((p) => p.id === dmcStudent?.programId);
+  const dmcLibraryClearance = dmcStudent
+    ? getLibraryClearance({
+        borrowerType: "student",
+        borrowerId: dmcStudent.id,
+        issues: bookIssues,
+        asOfDate: new Date().toISOString().slice(0, 10),
+      })
+    : null;
 
   const transcriptStudent = scopedStudents.find(
     (s) => s.id === effectiveTranscriptStudentId,
@@ -750,6 +782,14 @@ export default function ExamsPage() {
   const transcriptProgram = scopedPrograms.find(
     (p) => p.id === transcriptStudent?.programId,
   );
+  const transcriptLibraryClearance = transcriptStudent
+    ? getLibraryClearance({
+        borrowerType: "student",
+        borrowerId: transcriptStudent.id,
+        issues: bookIssues,
+        asOfDate: new Date().toISOString().slice(0, 10),
+      })
+    : null;
   const transcriptData = transcriptStudent
     ? buildStudentTranscript({
         student: transcriptStudent,
@@ -902,6 +942,10 @@ export default function ExamsPage() {
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-4">
             {canCreateExam && (
+              <FormDisclosure
+                title="Examination Setup"
+                defaultOpen={editingExaminationId !== null}
+              >
               <form
                 onSubmit={handleCreateExamination}
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
@@ -1030,9 +1074,14 @@ export default function ExamsPage() {
                   </button>
                 )}
               </form>
+              </FormDisclosure>
             )}
 
             {canCreateExam && (
+              <FormDisclosure
+                title="Assessment Component Setup"
+                defaultOpen={editingAssessmentId !== null}
+              >
               <form
                 onSubmit={handleCreateAssessment}
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
@@ -1260,6 +1309,7 @@ export default function ExamsPage() {
                   </button>
                 )}
               </form>
+              </FormDisclosure>
             )}
           </div>
 
@@ -1793,6 +1843,18 @@ export default function ExamsPage() {
       {/* TAB 3: RESULTS, GAZETTE, DMC, TRANSCRIPTS & CORRECTIONS */}
       {tab === "results" && (
         <div className="space-y-4">
+          {isStudentOnly && studentLibraryClearance && !studentLibraryClearance.isCleared && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <p className="font-semibold">Official results are on hold for library clearance.</p>
+              <p className="mt-1">
+                Return {studentLibraryClearance.activeIssueCount} outstanding
+                book(s) and settle{" "}
+                {formatCurrencyPkr(studentLibraryClearance.unpaidFinePkr)} in
+                unpaid fines. Contact the college librarian to clear your
+                account.
+              </p>
+            </div>
+          )}
           {/* Action Toolbar */}
           <div className="no-print flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
@@ -1885,11 +1947,11 @@ export default function ExamsPage() {
               )}
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => void openPrintablePdf("Examination Results A4")}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Printer className="h-3.5 w-3.5" />
-                Print A4
+                Preview / Save PDF
               </button>
             </div>
           </div>
@@ -1937,7 +1999,9 @@ export default function ExamsPage() {
                       <th className="px-4 py-2.5">Course Breakdown</th>
                       <th className="px-4 py-2.5">Cr.Hrs</th>
                       <th className="px-4 py-2.5">SGPA</th>
-                      <th className="px-4 py-2.5">CGPA</th>
+                      {showCgpaInGazette && (
+                        <th className="px-4 py-2.5">CGPA</th>
+                      )}
                       <th className="px-4 py-2.5">Standing</th>
                     </tr>
                   </thead>
@@ -1984,9 +2048,11 @@ export default function ExamsPage() {
                         <td className="px-4 py-3 font-bold text-teal-700">
                           {row.semesterGpa.toFixed(2)}
                         </td>
-                        <td className="px-4 py-3 font-bold text-indigo-700">
-                          {row.cumulativeCgpa.toFixed(2)}
-                        </td>
+                        {showCgpaInGazette && (
+                          <td className="px-4 py-3 font-bold text-indigo-700">
+                            {row.cumulativeCgpa.toFixed(2)}
+                          </td>
+                        )}
                         <td className="px-4 py-3">
                           <span
                             className={cn(
@@ -2004,7 +2070,7 @@ export default function ExamsPage() {
                     {gazetteRows.length === 0 && (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={showCgpaInGazette ? 7 : 6}
                           className="px-4 py-8 text-center text-slate-500"
                         >
                           No compiled results found for this semester yet. Click{" "}
@@ -2052,6 +2118,23 @@ export default function ExamsPage() {
                 </label>
               </div>
 
+              {!dmcLibraryClearance?.isCleared && (
+                <div
+                  role="status"
+                  className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"
+                >
+                  <p className="font-semibold">
+                    DMC cannot be released until library clearance is complete.
+                  </p>
+                  <p className="mt-1">
+                    Return {dmcLibraryClearance?.activeIssueCount ?? 0} book(s)
+                    and settle{" "}
+                    {formatCurrencyPkr(dmcLibraryClearance?.unpaidFinePkr ?? 0)}{" "}
+                    in unpaid fines.
+                  </p>
+                </div>
+              )}
+              <div className={dmcLibraryClearance?.isCleared ? "" : "hidden"}>
               <div className="border-b-2 border-slate-900 pb-4 text-center">
                 <p className="text-sm font-bold tracking-wider text-teal-700 uppercase">
                   {activeInstitution?.name}
@@ -2230,6 +2313,7 @@ export default function ExamsPage() {
                   Principal ({activeInstitution?.code})
                 </div>
               </div>
+              </div>
             </div>
           )}
 
@@ -2253,6 +2337,28 @@ export default function ExamsPage() {
                 </select>
               </div>
 
+              {!transcriptLibraryClearance?.isCleared && (
+                <div
+                  role="status"
+                  className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"
+                >
+                  <p className="font-semibold">
+                    Transcript cannot be released until library clearance is
+                    complete.
+                  </p>
+                  <p className="mt-1">
+                    Return {transcriptLibraryClearance?.activeIssueCount ?? 0}{" "}
+                    book(s) and settle{" "}
+                    {formatCurrencyPkr(
+                      transcriptLibraryClearance?.unpaidFinePkr ?? 0,
+                    )}{" "}
+                    in unpaid fines.
+                  </p>
+                </div>
+              )}
+              <div
+                className={transcriptLibraryClearance?.isCleared ? "" : "hidden"}
+              >
               <div className="border-b-2 border-slate-900 pb-4 text-center">
                 <p className="text-sm font-bold tracking-wider text-teal-700 uppercase">
                   {activeInstitution?.name}
@@ -2423,6 +2529,7 @@ export default function ExamsPage() {
                   </p>
                 </div>
               </div>
+              </div>
             </div>
           )}
 
@@ -2490,9 +2597,13 @@ export default function ExamsPage() {
       {/* TAB 4: CONFIGURABLE GRADING POLICIES */}
       {tab === "policies" && activePolicy && (
         <div className="grid gap-6 lg:grid-cols-12">
+          <FormDisclosure
+            title="Grading & CGPA Policy"
+            className="lg:col-span-5"
+          >
           <form
             onSubmit={handleSavePolicy}
-            className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5"
+            className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
           >
             <h2 className="text-sm font-semibold text-slate-900">
               Institutional Grading & CGPA Policy
@@ -2605,6 +2716,7 @@ export default function ExamsPage() {
               </button>
             )}
           </form>
+          </FormDisclosure>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-7">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">

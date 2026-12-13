@@ -12,6 +12,7 @@ import {
   Trash2,
   UserCheck,
 } from "lucide-react";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import {
   createAllocationSchema,
   createCourseOfferingSchema,
@@ -21,6 +22,7 @@ import {
 } from "@/features/academics/schemas";
 import { useErp } from "@/features/platform/erp-context";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
+import { openPrintablePdf } from "@/lib/print";
 import { cn } from "@/lib/utils/cn";
 
 type AcademicTab = "courses" | "schemes" | "offerings" | "timetable";
@@ -604,9 +606,14 @@ export default function AcademicsPage() {
       {tab === "courses" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editingCourseId !== null)) && (
+            <FormDisclosure
+              title="Course / Subject Details"
+              defaultOpen={editingCourseId !== null}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddCourse}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editingCourseId ? "Edit Course / Subject" : "Add Course / Subject"}
@@ -705,6 +712,7 @@ export default function AcademicsPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div
@@ -795,9 +803,14 @@ export default function AcademicsPage() {
       {tab === "schemes" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editingSchemeId !== null)) && (
+            <FormDisclosure
+              title="Study Scheme Entry"
+              defaultOpen={editingSchemeId !== null}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddStudyScheme}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editingSchemeId
@@ -892,6 +905,7 @@ export default function AcademicsPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div
@@ -1010,6 +1024,10 @@ export default function AcademicsPage() {
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-4">
             {(canCreate || (canUpdate && editingOfferingId !== null)) && (
+              <FormDisclosure
+                title="Course Offering Details"
+                defaultOpen={editingOfferingId !== null}
+              >
               <form
                 onSubmit={handleAddOffering}
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
@@ -1091,9 +1109,14 @@ export default function AcademicsPage() {
                   )}
                 </div>
               </form>
+              </FormDisclosure>
             )}
 
             {(canUpdate || editingAllocationId !== null) && (
+              <FormDisclosure
+                title="Teacher Allocation Details"
+                defaultOpen={editingAllocationId !== null}
+              >
               <form
                 onSubmit={handleAllocateTeacher}
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
@@ -1166,6 +1189,7 @@ export default function AcademicsPage() {
                   </button>
                 )}
               </form>
+              </FormDisclosure>
             )}
           </div>
 
@@ -1335,9 +1359,14 @@ export default function AcademicsPage() {
       {tab === "timetable" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editingTimetableSlotId !== null)) && (
+            <FormDisclosure
+              title="Timetable Slot Details"
+              defaultOpen={editingTimetableSlotId !== null}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddTimetableSlot}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editingTimetableSlotId
@@ -1420,6 +1449,7 @@ export default function AcademicsPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div
@@ -1436,11 +1466,11 @@ export default function AcademicsPage() {
               </span>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => void openPrintablePdf("Academic Timetable")}
                 className="no-print inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Printer className="h-3.5 w-3.5" />
-                Print Timetable
+                Preview / Save PDF
               </button>
             </div>
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">

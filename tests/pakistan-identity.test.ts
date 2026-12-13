@@ -10,17 +10,14 @@ import {
 
 describe("Pakistani identity number formatting and validation", () => {
   it("formats digits progressively and caps the value at 13 digits", () => {
-    assert.equal(formatPakistaniIdentityNumber("5410278555319"), "54102-7855531-9");
+    assert.equal(formatPakistaniIdentityNumber("5432112345678"), "54321-1234567-8");
     assert.equal(formatPakistaniIdentityNumber("5410"), "5410");
     assert.equal(
-      formatPakistaniIdentityNumber("54102-7855531-900"),
-      "54102-7855531-9",
+      formatPakistaniIdentityNumber("54321-1234567-800"),
+      "54321-1234567-8",
     );
-    assert.equal(
-      isValidPakistaniIdentityNumber("54102-7855531-9"),
-      true,
-    );
-    assert.equal(isValidPakistaniIdentityNumber("54102-7855531"), false);
+    assert.equal(isValidPakistaniIdentityNumber("54321-1234567-8"), true);
+    assert.equal(isValidPakistaniIdentityNumber("54321-1234567"), false);
   });
 
   it("rejects incomplete Pakistani student and employee identity numbers", () => {
@@ -29,7 +26,7 @@ describe("Pakistani identity number formatting and validation", () => {
       fullName: "Test Student",
       fatherName: "Test Guardian",
       identityCountry: "PK",
-      cnicOrBForm: "54102-7855",
+      cnicOrBForm: "54321-1234",
       dateOfBirth: "2006-01-01",
       gender: "male",
       email: "student@example.test",
@@ -51,7 +48,7 @@ describe("Pakistani identity number formatting and validation", () => {
       employeeCode: "EMP-001",
       fullName: "Test Employee",
       identityCountry: "PK",
-      cnic: "54102-7855",
+      cnic: "54321-1234",
       email: "employee@example.test",
       phone: "03001234567",
       designation: "Lecturer",
@@ -72,7 +69,7 @@ describe("Pakistani identity number formatting and validation", () => {
             employeeCode: "EMP-001",
             fullName: "Test Employee",
             identityCountry: "PK",
-            cnic: "54102-7855",
+            cnic: "54321-1234",
             email: "employee@example.test",
             phone: "03001234567",
             designation: "Lecturer",

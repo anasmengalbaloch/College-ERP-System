@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Banknote,
   Briefcase,
@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import {
   createEmployeeSchema,
   createSalaryRecordSchema,
@@ -26,13 +27,19 @@ import type {
   EmployeeType,
   LeaveType,
 } from "@/features/attendance-hr/types";
+import { getLibraryClearance } from "@/features/library/service";
 import { useErp } from "@/features/platform/erp-context";
 import {
   formatPakistaniIdentityNumber,
   type IdentityCountry,
 } from "@/lib/pakistan-identity";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
-import { cn, formatCurrencyPkr, formatShortDate } from "@/lib/utils/cn";
+import { openPrintablePdf } from "@/lib/print";
+import {
+  cn,
+  formatCurrencyPkr,
+  formatShortDate,
+} from "@/lib/utils/cn";
 
 type HrTab = "directory" | "leaves" | "payroll";
 
@@ -42,6 +49,7 @@ export default function HrPayrollPage() {
     institutions,
     departments,
     employees,
+    bookIssues,
     employeeServiceHistory,
     leaveRequests,
     salaryRecords,
@@ -49,6 +57,7 @@ export default function HrPayrollPage() {
     updateEmployee,
     deleteEmployee,
     changeEmployeeStatus,
+    generateRelievingCertificate,
     submitLeaveRequest,
     reviewLeaveRequest,
     addSalaryRecord,
@@ -110,10 +119,29 @@ export default function HrPayrollPage() {
   // Service History & Status modal
   const [selectedEmployee, setSelectedEmployee] =
     useState<EmployeeRecord | null>(null);
+  const [relievingCertificate, setRelievingCertificate] = useState<{
+    employee: EmployeeRecord;
+    certificateNo: string;
+    issuedAt: string;
+  } | null>(null);
   const [editingEmployee, setEditingEmployee] =
     useState<EmployeeRecord | null>(null);
   const [nextEmpStatus, setNextEmpStatus] = useState<EmployeeStatus>("active");
   const [statusNote, setStatusNote] = useState("");
+
+  useEffect(() => {
+    if (!relievingCertificate) return;
+    const printTimer = window.setTimeout(
+      () => void openPrintablePdf("Relieving Certificate"),
+      100,
+    );
+    const handleAfterPrint = () => setRelievingCertificate(null);
+    window.addEventListener("afterprint", handleAfterPrint);
+    return () => {
+      window.clearTimeout(printTimer);
+      window.removeEventListener("afterprint", handleAfterPrint);
+    };
+  }, [relievingCertificate]);
 
   function updateEditingEmployee<Key extends keyof EmployeeRecord>(
     key: Key,
@@ -217,13 +245,39 @@ export default function HrPayrollPage() {
   const handleUpdateEmpStatus = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEmployee) return;
-    changeEmployeeStatus(selectedEmployee.id, nextEmpStatus, statusNote);
-    setStatusNote("");
-    setSelectedEmployee(null);
-    setFeedback({
-      type: "success",
-      text: `Updated service status for ${selectedEmployee.fullName}.`,
-    });
+    try {
+      changeEmployeeStatus(selectedEmployee.id, nextEmpStatus, statusNote);
+      setStatusNote("");
+      setSelectedEmployee(null);
+      setFeedback({
+        type: "success",
+        text: `Updated service status for ${selectedEmployee.fullName}.`,
+      });
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        text: error instanceof Error ? error.message : "Could not update employee status.",
+      });
+    }
+  };
+
+  const handlePrintRelievingCertificate = (employee: EmployeeRecord) => {
+    try {
+      const certificateNo = generateRelievingCertificate(employee.id);
+      setRelievingCertificate({
+        employee,
+        certificateNo,
+        issuedAt: new Date().toISOString().slice(0, 10),
+      });
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Could not generate relieving certificate.",
+      });
+    }
   };
 
   const handleUpdateEmployee = (e: React.FormEvent) => {
@@ -343,6 +397,21 @@ export default function HrPayrollPage() {
     }
   };
 
+  const selectedEmployeeLibraryClearance = selectedEmployee
+    ? getLibraryClearance({
+        borrowerType: "employee",
+        borrowerId: selectedEmployee.id,
+        issues: bookIssues,
+        asOfDate: new Date().toISOString().slice(0, 10),
+      })
+    : null;
+  const selectedEmployeeHasLeft = Boolean(
+    selectedEmployee &&
+      ["resigned", "terminated", "retired", "transferred"].includes(
+        selectedEmployee.status,
+      ),
+  );
+
   return (
     <div className="space-y-6">
       <div className="no-print flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center sm:justify-between">
@@ -375,11 +444,11 @@ export default function HrPayrollPage() {
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void openPrintablePdf("HR Sheet")}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 hover:bg-slate-50"
           >
             <Printer className="h-4 w-4" />
-            Print HR Sheet
+            Preview / Save PDF
           </button>
         </div>
       </div>
@@ -484,6 +553,7 @@ export default function HrPayrollPage() {
       {tab === "directory" && (
         <div className="space-y-6">
           {canCreateHr && (
+            <FormDisclosure title="Register Faculty / Staff Member" className="no-print">
             <form
               onSubmit={handleAddEmployee}
               className="no-print rounded-2xl border border-slate-200 bg-white p-6"
@@ -675,6 +745,7 @@ export default function HrPayrollPage() {
                 </button>
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
@@ -770,6 +841,10 @@ export default function HrPayrollPage() {
       {/* TAB 2: LEAVE WORKFLOWS */}
       {tab === "leaves" && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+          <FormDisclosure
+            title="Submit Leave Application"
+            className="no-print xl:col-span-1"
+          >
           <form
             onSubmit={handleSubmitLeave}
             className="no-print rounded-2xl border border-slate-200 bg-white p-6"
@@ -859,6 +934,7 @@ export default function HrPayrollPage() {
               </button>
             </div>
           </form>
+          </FormDisclosure>
 
           <div className="rounded-2xl border border-slate-200 bg-white xl:col-span-2 overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -943,6 +1019,10 @@ export default function HrPayrollPage() {
       {tab === "payroll" && (
         <div className="space-y-6">
           {canCreateHr && (
+            <FormDisclosure
+              title="Prepare Monthly Salary Slip"
+              className="no-print"
+            >
             <form
               onSubmit={handleAddSalary}
               className="no-print rounded-2xl border border-slate-200 bg-white p-6"
@@ -1010,6 +1090,7 @@ export default function HrPayrollPage() {
                 </div>
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
@@ -1129,6 +1210,45 @@ export default function HrPayrollPage() {
                 ))}
             </div>
 
+            {selectedEmployeeHasLeft && selectedEmployee && (
+              <div
+                className={cn(
+                  "rounded-xl border p-3 text-xs",
+                  selectedEmployeeLibraryClearance?.isCleared
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-amber-200 bg-amber-50 text-amber-900",
+                )}
+              >
+                <p className="font-semibold">
+                  Library clearance:{" "}
+                  {selectedEmployeeLibraryClearance?.isCleared
+                    ? "Cleared"
+                    : "Pending"}
+                </p>
+                {selectedEmployeeLibraryClearance?.isCleared ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handlePrintRelievingCertificate(selectedEmployee)
+                    }
+                    className="mt-2 rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800"
+                  >
+                    Print Relieving Certificate
+                  </button>
+                ) : (
+                  <p className="mt-1">
+                    Return{" "}
+                    {selectedEmployeeLibraryClearance?.activeIssueCount ?? 0}{" "}
+                    outstanding book(s) and pay{" "}
+                    {formatCurrencyPkr(
+                      selectedEmployeeLibraryClearance?.unpaidFinePkr ?? 0,
+                    )}{" "}
+                    unpaid fines before a relieving certificate can be issued.
+                  </p>
+                )}
+              </div>
+            )}
+
             {canUpdateHr && (
               <form
                 onSubmit={handleUpdateEmpStatus}
@@ -1152,6 +1272,7 @@ export default function HrPayrollPage() {
                       <option value="resigned">Resigned</option>
                       <option value="retired">Retired</option>
                       <option value="terminated">Terminated</option>
+                      <option value="transferred">Transferred</option>
                     </select>
                   </label>
                   <label className="block text-[11px] font-medium text-slate-700">
@@ -1443,6 +1564,61 @@ export default function HrPayrollPage() {
           </form>
         )}
       </Modal>
+
+      {relievingCertificate && (
+        <section
+          className="relieving-certificate-page"
+          aria-label="Relieving certificate"
+        >
+          <div className="no-print mb-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setRelievingCertificate(null)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
+            >
+              Close Certificate
+            </button>
+          </div>
+          <article className="mx-auto max-w-3xl border-2 border-slate-800 p-12 text-slate-900">
+            <p className="text-center text-sm font-bold uppercase tracking-widest">
+              {activeInstitution?.name ?? "College"}
+            </p>
+            <p className="mt-1 text-center text-xs text-slate-600">
+              {activeInstitution?.city ?? ""}
+            </p>
+            <h1 className="mt-12 text-center text-2xl font-bold uppercase">
+              Relieving Certificate
+            </h1>
+            <p className="mt-2 text-center font-mono text-sm">
+              Certificate No: {relievingCertificate.certificateNo}
+            </p>
+            <p className="mt-10 text-justify text-base leading-8">
+              This is to certify that{" "}
+              <strong>{relievingCertificate.employee.fullName}</strong>, Employee
+              Code{" "}
+              <strong>{relievingCertificate.employee.employeeCode}</strong>,
+              served as{" "}
+              <strong>{relievingCertificate.employee.designation}</strong> at
+              this institution from{" "}
+              <strong>
+                {formatShortDate(relievingCertificate.employee.joiningDate)}
+              </strong>{" "}
+              until the completion of their service. Their employment status is
+              recorded as{" "}
+              <strong>
+                {relievingCertificate.employee.status.replace("_", " ")}
+              </strong>
+              . Library records have been checked and all issued books and fines
+              are cleared as of{" "}
+              <strong>{formatShortDate(relievingCertificate.issuedAt)}</strong>.
+            </p>
+            <div className="mt-24 grid grid-cols-2 gap-16 text-center text-sm">
+              <p className="border-t border-slate-500 pt-2">Human Resources</p>
+              <p className="border-t border-slate-500 pt-2">Principal / Authorized Officer</p>
+            </div>
+          </article>
+        </section>
+      )}
     </div>
   );
 }

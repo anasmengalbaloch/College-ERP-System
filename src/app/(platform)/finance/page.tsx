@@ -17,6 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import {
   createFeeConcessionSchema,
   createFeeStructureSchema,
@@ -30,13 +31,16 @@ import {
 } from "@/features/finance/service";
 import type {
   ConcessionDiscountType,
+  FeeCategory,
   FeeHead,
+  FeeLevel,
   FeeVoucher,
   PaymentMethod,
   VoucherStatus,
 } from "@/features/finance/types";
 import { useErp } from "@/features/platform/erp-context";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
+import { openPrintablePdf } from "@/lib/print";
 import { cn, formatCurrencyPkr, formatShortDate } from "@/lib/utils/cn";
 
 type FinanceTab = "vouchers" | "structures" | "ledger" | "reports";
@@ -85,6 +89,7 @@ export default function FinancePage() {
     bulkGenerateSemesterVouchers,
     applyVoucherLateFee,
     cancelFeeVoucher,
+    approveFeeVoucher,
     recordFeePayment,
   } = useErp();
 
@@ -185,6 +190,8 @@ export default function FinancePage() {
   const [vCustomTitle, setVCustomTitle] = useState("");
   const [vCustomHead, setVCustomHead] = useState<FeeHead>("tuition");
   const [vCustomAmount, setVCustomAmount] = useState("");
+  const [vLevel, setVLevel] = useState<FeeLevel>("intermediate");
+  const [vCategory, setVCategory] = useState<FeeCategory>("science");
 
   // Bulk Semester Challan form
   const [bulkProgramId, setBulkProgramId] = useState("");
@@ -200,6 +207,8 @@ export default function FinancePage() {
   const [fsTitle, setFsTitle] = useState("");
   const [fsAmount, setFsAmount] = useState("");
   const [fsRecurring, setFsRecurring] = useState(true);
+  const [fsLevel, setFsLevel] = useState<FeeLevel | "">("");
+  const [fsCategory, setFsCategory] = useState<FeeCategory | "">("");
 
   // Concession form
   const [fcStudentId, setFcStudentId] = useState("");
@@ -342,8 +351,10 @@ export default function FinancePage() {
       issueDate: vIssueDate,
       dueDate: vDueDate,
       lateFeePkr: 0,
+      level: vLevel,
+      category: vCategory,
       lineItems:
-        vCustomTitle.trim() && customAmt > 0
+        (vCustomTitle.trim() && customAmt > 0
           ? [
               {
                 feeHead: vCustomHead,
@@ -351,7 +362,7 @@ export default function FinancePage() {
                 amountPkr: customAmt,
               },
             ]
-          : undefined,
+          : undefined),
     });
 
     if (!parsed.success) {
@@ -420,6 +431,8 @@ export default function FinancePage() {
       programId: fsProgramId || null,
       academicSessionId: fsSessionId || null,
       semesterNumber: fsSemesterNum ? Number(fsSemesterNum) : null,
+      level: fsLevel || null,
+      category: fsCategory || null,
       feeHead: fsHead,
       title: fsTitle,
       amountPkr: Number(fsAmount),
@@ -781,7 +794,11 @@ export default function FinancePage() {
 
       {/* PRINTABLE 3-COPY A4 BANK CHALLAN PREVIEW */}
       {printingVoucher && printingStudent && (
-        <section className="rounded-2xl border border-slate-300 bg-white p-6">
+        <section
+          id="printable-fee-challan"
+          data-print-content="true"
+          className="rounded-2xl border border-slate-300 bg-white p-6"
+        >
           <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
@@ -794,11 +811,16 @@ export default function FinancePage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() =>
+                  void openPrintablePdf(
+                    `Fee Challan ${printingVoucher.voucherNo}`,
+                    "printable-fee-challan",
+                  )
+                }
                 className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 hover:bg-teal-700"
               >
                 <Printer className="h-4 w-4" />
-                Print A4 Challan
+                Preview / Save PDF
               </button>
               <button
                 type="button"
@@ -810,8 +832,8 @@ export default function FinancePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 print:grid-cols-3">
-            {(["Bank Copy", "College Copy", "Student Copy"] as const).map(
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4 print:grid-cols-4">
+            {(["Bank Copy", "Office Copy", "Coordinator’s Copy", "Student Copy"] as const).map(
               (copyLabel) => {
                 const balance = Math.max(
                   printingVoucher.netAmountPkr - printingVoucher.paidAmountPkr,
@@ -826,6 +848,12 @@ export default function FinancePage() {
                       <div className="border-b border-slate-300 pb-2 text-center">
                         <p className="font-bold text-slate-900">
                           {activeInstitution?.name}
+                        </p>
+                        <p className="text-[10px] font-semibold text-slate-700">
+                          National Bank of Pakistan · Nushki Branch (0175)
+                        </p>
+                        <p className="text-[10px] text-slate-600">
+                          Current Account: 3039341531
                         </p>
                         <p className="text-[11px] text-slate-600">
                           {activeInstitution?.city}, {activeInstitution?.province}
@@ -956,6 +984,7 @@ export default function FinancePage() {
           {canCreateFinance && (
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
               {/* Single Challan Form */}
+              <FormDisclosure title="Generate Student Fee Challan">
               <form
                 onSubmit={handleGenerateVoucher}
                 className="rounded-2xl border border-slate-200 bg-white p-6"
@@ -970,6 +999,40 @@ export default function FinancePage() {
                     </p>
                   </div>
                   <Plus className="h-4 w-4 text-teal-600" />
+                </div>
+
+                <div className="mt-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700">
+                        Education Level
+                      </label>
+                      <select
+                        value={vLevel}
+                        onChange={(e) => setVLevel(e.target.value as FeeLevel)}
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                      >
+                        <option value="intermediate">Inter / Intermediate</option>
+                        <option value="bs">BS / University</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700">
+                        Faculty / Category
+                      </label>
+                      <select
+                        value={vCategory}
+                        onChange={(e) => setVCategory(e.target.value as FeeCategory)}
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                      >
+                        <option value="science">Science</option>
+                        <option value="arts">Arts</option>
+                      </select>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Saved annual fee details are loaded automatically. Use the manual line only when entering a current-year fee directly.
+                  </p>
                 </div>
 
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1087,8 +1150,10 @@ export default function FinancePage() {
                   </button>
                 </div>
               </form>
+              </FormDisclosure>
 
               {/* Bulk Semester Challan Generator */}
+              <FormDisclosure title="Bulk Semester Challan Batch">
               <form
                 onSubmit={handleBulkGenerate}
                 className="rounded-2xl border border-slate-200 bg-white p-6"
@@ -1175,6 +1240,7 @@ export default function FinancePage() {
                   </button>
                 </div>
               </form>
+              </FormDisclosure>
             </div>
           )}
 
@@ -1242,6 +1308,7 @@ export default function FinancePage() {
                       <th className="px-4 py-3 text-right font-semibold">Paid</th>
                       <th className="px-4 py-3 text-right font-semibold">Balance</th>
                       <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold">Approval</th>
                       <th className="px-4 py-3 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>
@@ -1291,6 +1358,29 @@ export default function FinancePage() {
                             </span>
                           </td>
                           <td className="px-4 py-3">
+                            {(() => {
+                              const approvalStatus = v.approvalStatus ?? "approved";
+                              return (
+                                <span
+                                  className={cn(
+                                    "inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold",
+                                    approvalStatus === "approved"
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                      : approvalStatus === "rejected"
+                                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                                        : "border-amber-200 bg-amber-50 text-amber-700",
+                                  )}
+                                >
+                                  {approvalStatus === "approved"
+                                    ? "Approved"
+                                    : approvalStatus === "rejected"
+                                      ? "Rejected"
+                                      : "Pending Approval"}
+                                </span>
+                              );
+                            })()}
+                          </td>
+                          <td className="px-4 py-3">
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
@@ -1302,6 +1392,7 @@ export default function FinancePage() {
                               </button>
 
                               {canCreateFinance &&
+                                (v.approvalStatus ?? "approved") === "approved" &&
                                 (v.status === "unpaid" || v.status === "partial") && (
                                   <button
                                     type="button"
@@ -1311,6 +1402,39 @@ export default function FinancePage() {
                                     <CreditCard className="h-3.5 w-3.5" />
                                     Collect
                                   </button>
+                                )}
+
+                              {canApproveFinance &&
+                                (v.approvalStatus ?? "approved") === "pending" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        approveFeeVoucher(v.id, "approved");
+                                        setFeedback({
+                                          type: "success",
+                                          text: `Approved fee challan ${v.voucherNo}.`,
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white whitespace-nowrap shrink-0 hover:bg-emerald-700"
+                                    >
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      Approve
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        approveFeeVoucher(v.id, "rejected");
+                                        setFeedback({
+                                          type: "error",
+                                          text: `Rejected fee challan ${v.voucherNo}.`,
+                                        });
+                                      }}
+                                      className="rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-700 whitespace-nowrap shrink-0 hover:bg-rose-50"
+                                    >
+                                      Reject
+                                    </button>
+                                  </>
                                 )}
 
                               {canUpdateFinance &&
@@ -1358,6 +1482,7 @@ export default function FinancePage() {
           {/* Fee Structures */}
           <div className="space-y-4">
             {canCreateFinance && (
+              <FormDisclosure title="Configure Fee Structure Item">
               <form
                 onSubmit={handleAddFeeStructure}
                 className="rounded-2xl border border-slate-200 bg-white p-6"
@@ -1438,6 +1563,36 @@ export default function FinancePage() {
                     />
                   </div>
 
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Education Level
+                    </label>
+                    <select
+                      value={fsLevel}
+                      onChange={(e) => setFsLevel(e.target.value as FeeLevel | "")}
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                    >
+                      <option value="">All Levels</option>
+                      <option value="intermediate">Inter / Intermediate</option>
+                      <option value="bs">BS / University</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Faculty / Category
+                    </label>
+                    <select
+                      value={fsCategory}
+                      onChange={(e) => setFsCategory(e.target.value as FeeCategory | "")}
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                    >
+                      <option value="">All Categories</option>
+                      <option value="science">Science</option>
+                      <option value="arts">Arts</option>
+                    </select>
+                  </div>
+
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-medium text-slate-700">
                       Fee Line Title
@@ -1489,6 +1644,7 @@ export default function FinancePage() {
                   </button>
                 </div>
               </form>
+              </FormDisclosure>
             )}
 
             <div className="rounded-2xl border border-slate-200 bg-white">
@@ -1553,6 +1709,7 @@ export default function FinancePage() {
           {/* Scholarships & Concessions */}
           <div className="space-y-4">
             {canApproveFinance && (
+              <FormDisclosure title="Assign Scholarship / Fee Concession">
               <form
                 onSubmit={handleAddConcession}
                 className="rounded-2xl border border-slate-200 bg-white p-6"
@@ -1662,6 +1819,7 @@ export default function FinancePage() {
                   </button>
                 </div>
               </form>
+              </FormDisclosure>
             )}
 
             <div className="rounded-2xl border border-slate-200 bg-white">
@@ -1760,11 +1918,11 @@ export default function FinancePage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => void openPrintablePdf("Student Ledger")}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 hover:bg-slate-50"
                 >
                   <Printer className="h-4 w-4" />
-                  Print Ledger
+                  Preview / Save PDF
                 </button>
               </div>
             </div>
@@ -1894,11 +2052,11 @@ export default function FinancePage() {
                 />
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => void openPrintablePdf("Finance Report")}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  Print Report
+                  Preview / Save PDF
                 </button>
               </div>
             </div>

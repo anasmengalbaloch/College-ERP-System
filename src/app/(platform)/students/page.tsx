@@ -99,11 +99,54 @@ export default function StudentsPage() {
   const [regSectionId, setRegSectionId] = useState("");
   const [isTransfer, setIsTransfer] = useState(false);
   const [prevInstitution, setPrevInstitution] = useState("");
+  const [prevQualification, setPrevQualification] = useState("");
+  const [prevBoard, setPrevBoard] = useState("");
+  const [prevPassingYear, setPrevPassingYear] = useState("");
+  const [prevRollNumber, setPrevRollNumber] = useState("");
+  const [prevGrade, setPrevGrade] = useState("");
 
   // Admission modal fields
   const [appSource, setAppSource] = useState<"online" | "manual">("online");
   const [appMarksObt, setAppMarksObt] = useState("850");
   const [appMarksTot, setAppMarksTot] = useState("1100");
+
+  const resetStudentForm = () => {
+    setFullName("");
+    setFatherName("");
+    setCnic("");
+    setIdentityCountry("PK");
+    setDob("2006-05-15");
+    setGender("male");
+    setEmail("");
+    setPhone("");
+    setGuardianPhone("");
+    setDomicile("Quetta");
+    setAddress("");
+    setRegProgramId("");
+    setRegSessionId("");
+    setRegSemester("1");
+    setRegSectionId("");
+    setIsTransfer(false);
+    setPrevInstitution("");
+    setPrevQualification("");
+    setPrevBoard("");
+    setPrevPassingYear("");
+    setPrevRollNumber("");
+    setPrevGrade("");
+    setAppSource("online");
+    setAppMarksObt("850");
+    setAppMarksTot("1100");
+  };
+
+  const openRegistrationForm = () => {
+    resetStudentForm();
+    setRegisterOpen(true);
+  };
+
+  const openAdmissionForm = () => {
+    resetStudentForm();
+    setAdmissionOpen(true);
+  };
 
   const updateIdentityCountry = (country: IdentityCountry) => {
     setIdentityCountry(country);
@@ -173,6 +216,13 @@ export default function StudentsPage() {
       sectionId: regSectionId || null,
       isTransferStudent: isTransfer,
       previousInstitution: prevInstitution,
+      previousQualificationTitle: prevQualification,
+      previousBoardOrUniversity: prevBoard,
+      previousPassingYear: prevPassingYear || undefined,
+      previousRollNumber: prevRollNumber,
+      previousMarksObtained: appMarksObt,
+      previousMarksTotal: appMarksTot,
+      previousGradeOrDivision: prevGrade,
     });
 
     if (!parsed.success) {
@@ -186,16 +236,7 @@ export default function StudentsPage() {
     try {
       const created = registerStudent(parsed.data);
       setRegisterOpen(false);
-      setFullName("");
-      setFatherName("");
-      setCnic("");
-      setIdentityCountry("PK");
-      setEmail("");
-      setPhone("");
-      setGuardianPhone("");
-      setAddress("");
-      setPrevInstitution("");
-      setIsTransfer(false);
+      resetStudentForm();
       setFeedback({
         type: "success",
         text: `Enrolled ${created.fullName} — Reg#: ${created.registrationNumber}, Roll#: ${created.rollNumber}`,
@@ -229,8 +270,13 @@ export default function StudentsPage() {
       source: appSource,
       isTransferApplicant: isTransfer,
       previousInstitution: prevInstitution,
+      previousQualificationTitle: prevQualification,
+      previousBoardOrUniversity: prevBoard,
+      previousPassingYear: prevPassingYear || undefined,
+      previousRollNumber: prevRollNumber,
       previousMarksObtained: appMarksObt,
       previousMarksTotal: appMarksTot,
+      previousGradeOrDivision: prevGrade,
     });
 
     if (!parsed.success) {
@@ -241,37 +287,43 @@ export default function StudentsPage() {
       return;
     }
 
-    const app = submitAdmissionApplication(parsed.data);
-    setAdmissionOpen(false);
-    setFullName("");
-    setFatherName("");
-    setCnic("");
-    setIdentityCountry("PK");
-    setEmail("");
-    setPhone("");
-    setAddress("");
-    setPrevInstitution("");
-    setIsTransfer(false);
-    setFeedback({
-      type: "success",
-      text: `Admission application ${app.applicationNo} submitted for ${app.fullName}.`,
-    });
+    try {
+      const app = submitAdmissionApplication(parsed.data);
+      setAdmissionOpen(false);
+      resetStudentForm();
+      setFeedback({
+        type: "success",
+        text: `Admission application ${app.applicationNo} submitted for ${app.fullName}.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Application submission failed.",
+      });
+    }
   };
 
   const handleReviewApplication = (
     id: string,
     decision: "approved" | "rejected",
   ) => {
-    const enrolled = reviewAdmissionApplication(id, decision);
-    if (decision === "approved" && enrolled) {
-      setFeedback({
-        type: "success",
-        text: `Application approved! ${enrolled.fullName} enrolled as ${enrolled.registrationNumber} (${enrolled.rollNumber}).`,
-      });
-    } else {
+    try {
+      const enrolled = reviewAdmissionApplication(id, decision);
+      if (decision === "approved" && enrolled) {
+        setFeedback({
+          type: "success",
+          text: `Application approved! ${enrolled.fullName} enrolled as ${enrolled.registrationNumber} (${enrolled.rollNumber}).`,
+        });
+      } else {
+        setFeedback({
+          type: "success",
+          text: "Admission application marked as rejected.",
+        });
+      }
+    } catch (err) {
       setFeedback({
         type: "error",
-        text: "Admission application marked as rejected.",
+        text: err instanceof Error ? err.message : "Application review failed.",
       });
     }
   };
@@ -310,7 +362,7 @@ export default function StudentsPage() {
             <>
               <button
                 type="button"
-                onClick={() => setAdmissionOpen(true)}
+                onClick={openAdmissionForm}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-teal-600 bg-white px-3.5 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50"
               >
                 <ClipboardList className="h-4 w-4" />
@@ -318,7 +370,7 @@ export default function StudentsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setRegisterOpen(true)}
+                onClick={openRegistrationForm}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700"
               >
                 <UserPlus className="h-4 w-4" />
@@ -562,8 +614,21 @@ export default function StudentsPage() {
                         </p>
                       </td>
                       <td className="px-5 py-3.5 text-xs text-slate-700">
-                        {prog?.code ?? "Program"} • {app.previousMarksObtained}/
-                        {app.previousMarksTotal}
+                        <p>{prog?.code ?? "Program"}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {app.previousMarksObtained !== undefined &&
+                          app.previousMarksTotal !== undefined
+                            ? `${app.previousMarksObtained}/${app.previousMarksTotal} marks`
+                            : "Previous marks not supplied"}
+                        </p>
+                        {app.previousBoardOrUniversity && (
+                          <p className="text-[11px] text-slate-500">
+                            {app.previousBoardOrUniversity}
+                            {app.isTransferApplicant
+                              ? ` • Transfer from ${app.previousInstitution ?? "previous institution"}`
+                              : ""}
+                          </p>
+                        )}
                       </td>
                       <td className="px-5 py-3.5">
                         <span
@@ -694,6 +759,11 @@ export default function StudentsPage() {
         subtitle="Automatically generates unique Registration Number & Roll Number."
       >
         <form onSubmit={handleRegisterStudent} className="space-y-3">
+          <p className="rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-800">
+            This form enrolls a student immediately and generates their
+            registration and roll numbers. Use New Admission to submit an
+            application for review first.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <input
               type="text"
@@ -871,13 +941,73 @@ export default function StudentsPage() {
             Migration / Transfer Student
           </label>
           {isTransfer && (
-            <input
-              type="text"
-              value={prevInstitution}
-              onChange={(e) => setPrevInstitution(e.target.value)}
-              placeholder="Previous College / University Name"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
-            />
+            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <p className="text-xs font-semibold text-amber-900">
+                Previous institution and academic record
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={prevInstitution}
+                  onChange={(e) => setPrevInstitution(e.target.value)}
+                  placeholder="Previous College / University"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+                <input
+                  type="text"
+                  value={prevQualification}
+                  onChange={(e) => setPrevQualification(e.target.value)}
+                  placeholder="Previous Qualification / Program"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+                <input
+                  type="text"
+                  value={prevBoard}
+                  onChange={(e) => setPrevBoard(e.target.value)}
+                  placeholder="Previous Board / University"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+                <input
+                  type="number"
+                  min={1980}
+                  max={2035}
+                  value={prevPassingYear}
+                  onChange={(e) => setPrevPassingYear(e.target.value)}
+                  placeholder="Passing Year"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+                <input
+                  type="text"
+                  value={prevRollNumber}
+                  onChange={(e) => setPrevRollNumber(e.target.value)}
+                  placeholder="Previous Board Roll Number"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={appMarksObt}
+                  onChange={(e) => setAppMarksObt(e.target.value)}
+                  placeholder="Previous Marks Obtained"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={appMarksTot}
+                  onChange={(e) => setAppMarksTot(e.target.value)}
+                  placeholder="Previous Total Marks"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+                <input
+                  type="text"
+                  value={prevGrade}
+                  onChange={(e) => setPrevGrade(e.target.value)}
+                  placeholder="Previous Grade / Division"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+                />
+              </div>
+            </div>
           )}
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -906,6 +1036,10 @@ export default function StudentsPage() {
         subtitle="Online or Manual admission intake queued for review & enrollment."
       >
         <form onSubmit={handleSubmitAdmission} className="space-y-3">
+          <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
+            This creates an admission application for staff review. The student
+            is enrolled only after the application is approved.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <input
               type="text"
@@ -1040,28 +1174,64 @@ export default function StudentsPage() {
                 <option value="manual">Manual Counter</option>
               </select>
             </label>
-            <div className="flex gap-2 sm:col-span-2">
-              <label className="block w-1/2 text-[11px] font-medium text-slate-700">
-                Previous Marks Obtained
-                <input
-                  type="number"
-                  value={appMarksObt}
-                  onChange={(e) => setAppMarksObt(e.target.value)}
-                  placeholder="e.g. 850"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-xs"
-                />
-              </label>
-              <label className="block w-1/2 text-[11px] font-medium text-slate-700">
-                Previous Total Marks
-                <input
-                  type="number"
-                  value={appMarksTot}
-                  onChange={(e) => setAppMarksTot(e.target.value)}
-                  placeholder="e.g. 1100"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-xs"
-                />
-              </label>
-            </div>
+          </div>
+          <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
+            <p className="text-xs font-semibold text-slate-800 sm:col-span-2">
+              Previous qualification / marks
+            </p>
+            <input
+              type="text"
+              value={prevQualification}
+              onChange={(e) => setPrevQualification(e.target.value)}
+              placeholder="Previous Qualification (e.g. HSSC Pre-Engineering)"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
+            <input
+              type="text"
+              value={prevBoard}
+              onChange={(e) => setPrevBoard(e.target.value)}
+              placeholder="Previous Board / University"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
+            <input
+              type="number"
+              min={1980}
+              max={2035}
+              value={prevPassingYear}
+              onChange={(e) => setPrevPassingYear(e.target.value)}
+              placeholder="Passing Year"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
+            <input
+              type="text"
+              value={prevRollNumber}
+              onChange={(e) => setPrevRollNumber(e.target.value)}
+              placeholder="Previous Board Roll Number"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
+            <input
+              type="number"
+              min={0}
+              value={appMarksObt}
+              onChange={(e) => setAppMarksObt(e.target.value)}
+              placeholder="Previous Marks Obtained"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
+            <input
+              type="number"
+              min={1}
+              value={appMarksTot}
+              onChange={(e) => setAppMarksTot(e.target.value)}
+              placeholder="Previous Total Marks"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
+            <input
+              type="text"
+              value={prevGrade}
+              onChange={(e) => setPrevGrade(e.target.value)}
+              placeholder="Previous Grade / Division"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600"
+            />
           </div>
           <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
             <input
@@ -1073,13 +1243,16 @@ export default function StudentsPage() {
             Transfer applicant
           </label>
           {isTransfer && (
-            <input
-              type="text"
-              value={prevInstitution}
-              onChange={(e) => setPrevInstitution(e.target.value)}
-              placeholder="Previous College / University Name"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
-            />
+            <label className="block text-[11px] font-medium text-slate-700">
+              Previous College / University
+              <input
+                type="text"
+                value={prevInstitution}
+                onChange={(e) => setPrevInstitution(e.target.value)}
+                placeholder="Name of previous college / university"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600"
+              />
+            </label>
           )}
           <div className="flex justify-end gap-2 pt-2">
             <button

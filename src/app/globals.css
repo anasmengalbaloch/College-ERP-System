@@ -23,9 +23,61 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.relieving-certificate-page {
+  display: none;
+}
+
 @media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    width: 100%;
+    min-width: 0;
+    background: #ffffff !important;
+  }
+
   .no-print {
     display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  table {
+    break-inside: auto;
+  }
+
+  tr,
+  thead,
+  tfoot {
+    break-inside: avoid;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    print-color-adjust: exact;
+  }
+  body:has(.relieving-certificate-page) * {
+    visibility: hidden;
+  }
+  .relieving-certificate-page,
+  .relieving-certificate-page * {
+    visibility: visible;
+  }
+  .relieving-certificate-page {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    background: #ffffff;
+    padding: 1.5rem;
   }
   body {
     background: #ffffff;

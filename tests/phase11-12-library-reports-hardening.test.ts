@@ -20,12 +20,15 @@ import {
   MOCK_LIBRARY_BOOKS,
 } from "@/features/library/mock-data";
 import {
+  assertLibraryClearance,
   buildLibrarySummary,
   computeOverdueFinePkr,
   createLibraryBookRecord,
+  getLibraryClearance,
   issueLibraryBookRecord,
   markLibraryFinePaidRecord,
   returnLibraryBookRecord,
+  updateLibraryBookRecord,
 } from "@/features/library/service";
 import {
   buildAcademicPassSummary,
@@ -86,6 +89,35 @@ describe("Phase 11 — Library, Printable Reports & Notifications", () => {
       MOCK_LIBRARY_BOOKS,
     );
     assert.equal(added.availableCopies, 3);
+    const updated = updateLibraryBookRecord({
+      bookId: added.id,
+      input: {
+        institutionId: "inst-qgc-01",
+        accessionNo: "QGC-LIB-099",
+        title: "Database Internals, Revised",
+        author: "Alex Petrov",
+        category: "Computer Science",
+        totalCopies: 4,
+        shelfLocation: "Rack CS-C1",
+      },
+      books: [added, ...MOCK_LIBRARY_BOOKS],
+    });
+    assert.equal(updated.title, "Database Internals, Revised");
+    assert.equal(updated.availableCopies, 4);
+    assert.throws(() =>
+      updateLibraryBookRecord({
+        bookId: MOCK_LIBRARY_BOOKS[0].id,
+        input: {
+          institutionId: "inst-qgc-01",
+          accessionNo: "QGC-LIB-001",
+          title: "Algorithms",
+          author: "Cormen",
+          category: "CS",
+          totalCopies: 0,
+        },
+        books: MOCK_LIBRARY_BOOKS,
+      }),
+    );
 
     // Cross-tenant student cannot borrow a QGC book
     assert.throws(() =>
@@ -134,6 +166,65 @@ describe("Phase 11 — Library, Printable Reports & Notifications", () => {
 
     const settled = markLibraryFinePaidRecord(returned.updatedIssue);
     assert.equal(settled.finePaid, true);
+
+    const studentClearance = getLibraryClearance({
+      borrowerType: "student",
+      borrowerId: "std-qgc-01",
+      issues: MOCK_BOOK_ISSUES,
+      asOfDate: "2026-12-12",
+    });
+    assert.deepEqual(studentClearance, {
+      isCleared: false,
+      activeIssueCount: 1,
+      unpaidFinePkr: 160,
+    });
+    assert.throws(
+      () =>
+        assertLibraryClearance({
+          borrowerType: "student",
+          borrowerId: "std-qgc-01",
+          issues: MOCK_BOOK_ISSUES,
+          asOfDate: "2026-12-12",
+          action: "releasing the student's DMC",
+        }),
+      /return 1 outstanding book/,
+    );
+    assert.throws(
+      () =>
+        assertLibraryClearance({
+          borrowerType: "employee",
+          borrowerId: "emp-qgc-01",
+          issues: MOCK_BOOK_ISSUES,
+          asOfDate: "2026-12-12",
+          action: "issuing a relieving certificate",
+        }),
+      /return 1 outstanding book/,
+    );
+    const returnedWithUnpaidFine = {
+      ...MOCK_BOOK_ISSUES[0],
+      returnedAt: "2026-12-12",
+      fineAmountPkr: 40,
+      finePaid: false,
+    };
+    assert.deepEqual(
+      getLibraryClearance({
+        borrowerType: "student",
+        borrowerId: "std-qgc-01",
+        issues: [returnedWithUnpaidFine],
+        asOfDate: "2026-12-12",
+      }),
+      { isCleared: false, activeIssueCount: 0, unpaidFinePkr: 40 },
+    );
+    assert.equal(
+      assertLibraryClearance({
+        borrowerType: "student",
+        borrowerId: "std-qgc-02",
+        issues: MOCK_BOOK_ISSUES,
+        asOfDate: "2026-12-12",
+        action: "releasing the student's transcript",
+      }).isCleared,
+      true,
+    );
   });
 
   it("computes accurate tenant-scoped library, admissions strength, workload, academic & finance reports", () => {

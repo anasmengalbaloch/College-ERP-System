@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { RotateCcw, Save, SlidersHorizontal } from "lucide-react";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import { useErp } from "@/features/platform/erp-context";
 import type { PlatformSettings } from "@/types/erp";
 
@@ -208,11 +209,13 @@ export default function SettingsPage() {
         </button>
       </div>
 
-      <SettingsForm
-        key={JSON.stringify(platformSettings)}
-        initialSettings={platformSettings}
-        onSave={savePlatformSettings}
-      />
+      <FormDisclosure title="Platform Configuration">
+        <SettingsForm
+          key={JSON.stringify(platformSettings)}
+          initialSettings={platformSettings}
+          onSave={savePlatformSettings}
+        />
+      </FormDisclosure>
     </div>
   );
 }

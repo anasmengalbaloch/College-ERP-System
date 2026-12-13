@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import { buildStudentAttendanceSummaries } from "@/features/attendance-hr/service";
 import { buildOutstandingDuesReport } from "@/features/finance/service";
 import { buildLibrarySummary } from "@/features/library/service";
@@ -23,6 +24,7 @@ import {
   buildTeacherWorkloadReport,
 } from "@/features/reports/service";
 import { getEffectiveRoles } from "@/lib/permissions/rbac";
+import { openPrintablePdf } from "@/lib/print";
 import {
   cn,
   formatCurrencyPkr,
@@ -205,11 +207,15 @@ export default function ReportsPage() {
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() =>
+              void openPrintablePdf(
+                `${institution?.name ?? "College"} - Institutional Report`,
+              )
+            }
             className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 hover:bg-teal-700"
           >
             <Printer className="h-3.5 w-3.5" />
-            Print A4 Report
+            Preview / Save PDF
           </button>
         </div>
       </div>
@@ -598,6 +604,10 @@ export default function ReportsPage() {
       {/* Tab 5: Campus Notifications Center */}
       {tab === "notifications" && (
         <div className="grid gap-6 lg:grid-cols-3">
+          <FormDisclosure
+            title="Publish Campus Announcement"
+            className="no-print lg:col-span-1"
+          >
           <form
             onSubmit={handlePublishNotification}
             className="no-print rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
@@ -661,6 +671,7 @@ export default function ReportsPage() {
               Send Notification
             </button>
           </form>
+          </FormDisclosure>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">

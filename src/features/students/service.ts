@@ -89,8 +89,13 @@ export function createAdmissionApplicationRecord(
     source: input.source,
     isTransferApplicant: input.isTransferApplicant,
     previousInstitution: input.previousInstitution || undefined,
+    previousQualificationTitle: input.previousQualificationTitle,
+    previousBoardOrUniversity: input.previousBoardOrUniversity,
+    previousPassingYear: input.previousPassingYear,
+    previousRollNumber: input.previousRollNumber,
     previousMarksObtained: input.previousMarksObtained,
     previousMarksTotal: input.previousMarksTotal,
+    previousGradeOrDivision: input.previousGradeOrDivision,
     status: "submitted",
     submittedAt: new Date().toISOString(),
   };

@@ -22,8 +22,9 @@ import type {
   StudentDocument,
   StudentStatus,
 } from "@/features/students/types";
+import { getLibraryClearance } from "@/features/library/service";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
-import { cn, formatShortDate } from "@/lib/utils/cn";
+import { cn, formatCurrencyPkr, formatShortDate } from "@/lib/utils/cn";
 
 export default function StudentProfilePage({
   params,
@@ -41,6 +42,7 @@ export default function StudentProfilePage({
     previousAcademicRecords,
     transferCredits,
     studentDocuments,
+    bookIssues,
     changeStudentStatus,
     addPreviousAcademicRecord,
     deletePreviousAcademicRecord,
@@ -141,16 +143,28 @@ export default function StudentProfilePage({
   );
   const credits = transferCredits.filter((c) => c.studentId === student.id);
   const docs = studentDocuments.filter((d) => d.studentId === student.id);
+  const libraryClearance = getLibraryClearance({
+    borrowerType: "student",
+    borrowerId: student.id,
+    issues: bookIssues,
+    asOfDate: new Date().toISOString().slice(0, 10),
+  });
 
   const handleStatusUpdate = (e: React.FormEvent) => {
     e.preventDefault();
-    changeStudentStatus(
-      student.id,
-      nextStatus,
-      statusReason || `Status updated to ${nextStatus}`,
-    );
-    setStatusReason("");
-    setFeedback(`Student status updated to "${nextStatus}".`);
+    try {
+      changeStudentStatus(
+        student.id,
+        nextStatus,
+        statusReason || `Status updated to ${nextStatus}`,
+      );
+      setStatusReason("");
+      setFeedback(`Student status updated to "${nextStatus}".`);
+    } catch (error) {
+      setFeedback(
+        error instanceof Error ? error.message : "Could not update student status.",
+      );
+    }
   };
 
   const handleAddPrevAcademic = (e: React.FormEvent) => {
@@ -271,10 +285,36 @@ export default function StudentProfilePage({
       </div>
 
       {feedback && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
           {feedback}
         </div>
       )}
+
+      <div
+        className={cn(
+          "rounded-xl border px-4 py-3 text-xs",
+          libraryClearance.isCleared
+            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            : "border-amber-200 bg-amber-50 text-amber-900",
+        )}
+      >
+        <p className="font-semibold">
+          Library clearance: {libraryClearance.isCleared ? "Cleared" : "Pending"}
+        </p>
+        {libraryClearance.isCleared ? (
+          <p className="mt-1">
+            Student may receive official DMC / transcript and complete graduation
+            or migration status changes.
+          </p>
+        ) : (
+          <p className="mt-1">
+            Return {libraryClearance.activeIssueCount} outstanding book(s) and
+            settle {formatCurrencyPkr(libraryClearance.unpaidFinePkr)} in unpaid
+            fines before official results are released or the student is graduated,
+            migrated, or withdrawn.
+          </p>
+        )}
+      </div>
 
       {/* Profile Overview & Status Control */}
       <div className="grid gap-6 lg:grid-cols-12">

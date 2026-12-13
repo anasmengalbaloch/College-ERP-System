@@ -1,5 +1,9 @@
 import type { Course, CourseOffering } from "@/features/academics/types";
-import type { Semester } from "@/features/college-structure/types";
+import type {
+  DegreeProgram,
+  Semester,
+} from "@/features/college-structure/types";
+import type { StudySchemeEntry } from "@/features/academics/types";
 import type { StudentRecord, TransferCreditRecord } from "@/features/students/types";
 import type {
   CreateAssessmentInput,
@@ -993,9 +997,23 @@ export function buildStudentTranscript(params: {
     0,
   );
 
+  const latestResult = [...studentResults].sort((a, b) => {
+    const semesterA = semesters.find((semester) => semester.id === a.semesterId);
+    const semesterB = semesters.find((semester) => semester.id === b.semesterId);
+    const dateOrder = (semesterA?.endDate ?? "").localeCompare(
+      semesterB?.endDate ?? "",
+    );
+    return (
+      dateOrder ||
+      (semesterA?.semesterNumber ?? 0) -
+        (semesterB?.semesterNumber ?? 0) ||
+      a.updatedAt.localeCompare(b.updatedAt)
+    );
+  })[studentResults.length - 1];
+
   const fallbackCgpa = (() => {
     if (studentResults.length > 0) {
-      return studentResults[0].cumulativeCgpa;
+      return latestResult?.cumulativeCgpa ?? 0;
     }
     if (policy?.includeTransferInCgpa && transferredCredits > 0) {
       const qp = studentTransfers.reduce(
@@ -1014,5 +1032,204 @@ export function buildStudentTranscript(params: {
     transferredCredits,
     totalCompletedCredits: earnedInstitutionalCredits + transferredCredits,
     cumulativeCgpa: fallbackCgpa,
+  };
+}
+
+export interface OfficialTranscriptCourseRow {
+  id: string;
+  courseCode: string;
+  courseTitle: string;
+  creditHours: number;
+  totalMarks: number;
+  obtainedMarks: number | null;
+  letterGrade: string | null;
+  gradePoint: number | null;
+  isRepeat: boolean;
+}
+
+export interface OfficialTranscriptSemester {
+  semesterNumber: number;
+  gpa: number;
+  courses: OfficialTranscriptCourseRow[];
+}
+
+export interface OfficialTranscriptView {
+  semesters: OfficialTranscriptSemester[];
+  totalMarks: number;
+  obtainedMarks: number;
+  percentage: number | null;
+  overallGrade: string | null;
+  cumulativeCgpa: number;
+  failedCourses: string[];
+  remarks: "PASS" | "FAIL" | "RESULT PENDING";
+}
+
+export function buildOfficialTranscriptView(params: {
+  student: StudentRecord;
+  program: DegreeProgram;
+  results: CompiledResult[];
+  semesters: Semester[];
+  courses: Course[];
+  courseOfferings: CourseOffering[];
+  studySchemes: StudySchemeEntry[];
+  policy: GradingPolicy | undefined;
+  cumulativeCgpa: number;
+}): OfficialTranscriptView {
+  const {
+    student,
+    program,
+    results,
+    semesters,
+    courses,
+    courseOfferings,
+    studySchemes,
+    policy,
+    cumulativeCgpa,
+  } = params;
+  const studentResults = results.filter(
+    (result) =>
+      result.institutionId === student.institutionId &&
+      result.studentId === student.id,
+  );
+  const studentSemesters = semesters.filter(
+    (semester) =>
+      semester.institutionId === student.institutionId &&
+      semester.academicSessionId === student.academicSessionId &&
+      (semester.programId === program.id || semester.programId === null),
+  );
+  const studentSchemes = studySchemes.filter(
+    (entry) =>
+      entry.institutionId === student.institutionId &&
+      entry.programId === program.id &&
+      entry.academicSessionId === student.academicSessionId,
+  );
+  const semesterCount = Math.max(
+    program.totalSemesters,
+    ...studentSchemes.map((entry) => entry.semesterNumber),
+    ...studentResults.map(
+      (result) =>
+        studentSemesters.find(
+          (semester) => semester.id === result.semesterId,
+        )?.semesterNumber ?? 0,
+    ),
+  );
+
+  const transcriptSemesters = Array.from(
+    { length: semesterCount },
+    (_, index) => {
+      const semesterNumber = index + 1;
+      const semester = studentSemesters.find(
+        (item) => item.semesterNumber === semesterNumber,
+      );
+      const semesterResults = studentResults.filter(
+        (result) => result.semesterId === semester?.id,
+      );
+      const schemeCourses = studentSchemes
+        .filter((entry) => entry.semesterNumber === semesterNumber)
+        .map((entry) => courses.find((course) => course.id === entry.courseId))
+        .filter((course): course is Course => Boolean(course));
+      const matchedResultIds = new Set<string>();
+      const courseRows: OfficialTranscriptCourseRow[] = schemeCourses.map(
+        (course) => {
+          const result = semesterResults.find(
+            (item) => item.courseId === course.id,
+          );
+          if (result) matchedResultIds.add(result.id);
+          const offering = semester
+            ? courseOfferings.find(
+                (item) =>
+                  item.semesterId === semester.id &&
+                  item.courseId === course.id,
+              )
+            : undefined;
+          return {
+            id: result?.id ?? `${semesterNumber}-${course.id}`,
+            courseCode: course.courseCode,
+            courseTitle: course.title,
+            creditHours: course.creditHours,
+            totalMarks: result?.totalMaxMarks ?? offering?.maxMarks ?? 100,
+            obtainedMarks: result?.totalObtainedMarks ?? null,
+            letterGrade: result?.letterGrade ?? null,
+            gradePoint: result?.gradePoint ?? null,
+            isRepeat: result?.isRepeat ?? false,
+          };
+        },
+      );
+
+      for (const result of semesterResults) {
+        if (matchedResultIds.has(result.id)) continue;
+        const course = courses.find((item) => item.id === result.courseId);
+        courseRows.push({
+          id: result.id,
+          courseCode: course?.courseCode ?? result.courseId,
+          courseTitle: course?.title ?? "Course",
+          creditHours: result.creditHours,
+          totalMarks: result.totalMaxMarks,
+          obtainedMarks: result.totalObtainedMarks,
+          letterGrade: result.letterGrade,
+          gradePoint: result.gradePoint,
+          isRepeat: result.isRepeat,
+        });
+      }
+
+      const totalCredits = semesterResults.reduce(
+        (sum, result) => sum + result.creditHours,
+        0,
+      );
+      const totalQualityPoints = semesterResults.reduce(
+        (sum, result) => sum + result.qualityPoints,
+        0,
+      );
+
+      return {
+        semesterNumber,
+        gpa:
+          semesterResults[0]?.semesterGpa ??
+          (totalCredits > 0 ? round2(totalQualityPoints / totalCredits) : 0),
+        courses: courseRows,
+      };
+    },
+  );
+
+  const totalMarks = studentResults.reduce(
+    (sum, result) => sum + result.totalMaxMarks,
+    0,
+  );
+  const obtainedMarks = studentResults.reduce(
+    (sum, result) => sum + result.totalObtainedMarks,
+    0,
+  );
+  const percentage =
+    totalMarks > 0 ? Math.round((obtainedMarks / totalMarks) * 100) : null;
+  const overallGrade =
+    percentage !== null && policy
+      ? resolveGradeFromPolicy(percentage, policy).letterGrade
+      : null;
+  const failedCourses = Array.from(
+    new Set(
+      studentResults
+        .filter((result) => !result.isPass)
+        .map(
+          (result) =>
+            courses.find((course) => course.id === result.courseId)?.title ??
+            result.courseId,
+        ),
+    ),
+  );
+
+  return {
+    semesters: transcriptSemesters,
+    totalMarks,
+    obtainedMarks,
+    percentage,
+    overallGrade,
+    cumulativeCgpa,
+    failedCourses,
+    remarks:
+      studentResults.length === 0
+        ? "RESULT PENDING"
+        : failedCourses.length > 0
+          ? "FAIL"
+          : "PASS",
   };
 }

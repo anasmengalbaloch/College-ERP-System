@@ -41,7 +41,8 @@ export type EmployeeStatus =
   | "on_leave"
   | "resigned"
   | "terminated"
-  | "retired";
+  | "retired"
+  | "transferred";
 
 export interface EmployeeRecord {
   id: string;

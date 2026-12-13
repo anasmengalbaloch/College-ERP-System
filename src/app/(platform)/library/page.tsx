@@ -6,22 +6,26 @@ import {
   BookOpen,
   CheckCircle2,
   LibraryBig,
+  Pencil,
   Plus,
   Printer,
   RotateCcw,
   Search,
 } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import { useErp } from "@/features/platform/erp-context";
 import { createLibraryBookSchema, issueLibraryBookSchema } from "@/features/library/schemas";
 import {
   buildLibrarySummary,
   computeOverdueFinePkr,
+  getLibraryClearance,
 } from "@/features/library/service";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
+import { openPrintablePdf } from "@/lib/print";
 import { cn, formatCurrencyPkr, formatNumber } from "@/lib/utils/cn";
 
-type LibraryTab = "catalog" | "circulation";
+type LibraryTab = "catalog" | "circulation" | "clearance";
 
 export default function LibraryPage() {
   const {
@@ -32,6 +36,7 @@ export default function LibraryPage() {
     libraryBooks,
     bookIssues,
     addLibraryBook,
+    updateLibraryBook,
     issueLibraryBook,
     returnLibraryBook,
     markLibraryFinePaid,
@@ -61,6 +66,7 @@ export default function LibraryPage() {
 
   // Add Book Form
   const [showAddBook, setShowAddBook] = useState(false);
+  const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [accessionNo, setAccessionNo] = useState("");
   const [isbn, setIsbn] = useState("");
   const [title, setTitle] = useState("");
@@ -76,10 +82,16 @@ export default function LibraryPage() {
   const [borrowerType, setBorrowerType] = useState<"student" | "employee">("student");
   const [issueStudentId, setIssueStudentId] = useState("");
   const [issueEmployeeId, setIssueEmployeeId] = useState("");
-  const [issuedAt, setIssuedAt] = useState("2026-12-12");
-  const [dueAt, setDueAt] = useState("2026-12-26");
+  const [issuedAt, setIssuedAt] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [dueAt, setDueAt] = useState(() => {
+    const dueDate = new Date();
+    dueDate.setDate(dueDate.getDate() + 14);
+    return dueDate.toISOString().slice(0, 10);
+  });
 
-  const todayIso = "2026-12-12";
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   const scopedBooks = libraryBooks
     .filter((b) => b.institutionId === effectiveInstitutionId)
@@ -123,6 +135,80 @@ export default function LibraryPage() {
     issues: isStudentOnly ? scopedIssues : bookIssues,
     asOfDate: todayIso,
   });
+  const clearanceBorrowers = isStudentOnly
+    ? ownStudent
+      ? [
+          {
+            id: ownStudent.id,
+            name: ownStudent.fullName,
+            code: ownStudent.rollNumber,
+            type: "Student",
+            clearance: getLibraryClearance({
+              borrowerType: "student",
+              borrowerId: ownStudent.id,
+              issues: allScopedIssues,
+              asOfDate: todayIso,
+            }),
+          },
+        ]
+      : []
+    : [
+        ...scopedStudents.map((student) => ({
+          id: student.id,
+          name: student.fullName,
+          code: student.rollNumber,
+          type: "Student",
+          clearance: getLibraryClearance({
+            borrowerType: "student" as const,
+            borrowerId: student.id,
+            issues: allScopedIssues,
+            asOfDate: todayIso,
+          }),
+        })),
+        ...scopedEmployees.map((employee) => ({
+          id: employee.id,
+          name: employee.fullName,
+          code: employee.employeeCode,
+          type: "Faculty / Staff",
+          clearance: getLibraryClearance({
+            borrowerType: "employee" as const,
+            borrowerId: employee.id,
+            issues: allScopedIssues,
+            asOfDate: todayIso,
+          }),
+        })),
+      ];
+  const pendingClearanceCount = clearanceBorrowers.filter(
+    (borrower) => !borrower.clearance.isCleared,
+  ).length;
+
+  const resetBookForm = () => {
+    setEditingBookId(null);
+    setAccessionNo("");
+    setIsbn("");
+    setTitle("");
+    setAuthor("");
+    setPublisher("");
+    setEdition("");
+    setCategory("Computer Science");
+    setTotalCopies("5");
+    setShelfLocation("");
+  };
+
+  const handleEditBook = (book: (typeof scopedBooks)[number]) => {
+    setEditingBookId(book.id);
+    setAccessionNo(book.accessionNo);
+    setIsbn(book.isbn ?? "");
+    setTitle(book.title);
+    setAuthor(book.author);
+    setPublisher(book.publisher ?? "");
+    setEdition(book.edition ?? "");
+    setCategory(book.category);
+    setTotalCopies(String(book.totalCopies));
+    setShelfLocation(book.shelfLocation ?? "");
+    setShowAddBook(true);
+    setTab("catalog");
+  };
 
   const handleAddBook = (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,11 +233,16 @@ export default function LibraryPage() {
       return;
     }
     try {
-      const created = addLibraryBook(parsed.data);
+      const saved = editingBookId
+        ? updateLibraryBook(editingBookId, parsed.data)
+        : addLibraryBook(parsed.data);
       setFeedback({
         type: "ok",
-        msg: `Cataloged "${created.title}" (${created.accessionNo}).`,
+        msg: editingBookId
+          ? `Updated "${saved.title}" (${saved.accessionNo}).`
+          : `Cataloged "${saved.title}" (${saved.accessionNo}).`,
       });
+      setEditingBookId(null);
       setAccessionNo("");
       setIsbn("");
       setTitle("");
@@ -239,7 +330,8 @@ export default function LibraryPage() {
             {isStudentOnly ? "Campus Library & My Borrowings" : "Library Management"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {institution?.name ?? user.organization} · Book Catalog, Circulation, Returns & Overdue Fines
+            {institution?.name ?? user.organization} · Catalog, Circulation,
+            Returns, Borrower Clearance & Fines
           </p>
         </div>
 
@@ -260,17 +352,18 @@ export default function LibraryPage() {
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void openPrintablePdf("Library Register")}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 hover:bg-slate-50"
           >
             <Printer className="h-3.5 w-3.5" />
-            Print Register
+            Preview / Save PDF
           </button>
           {canManageLibrary && (
             <button
               type="button"
               onClick={() => {
                 setTab("catalog");
+                resetBookForm();
                 setShowAddBook((p) => !p);
               }}
               className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 hover:bg-teal-700"
@@ -353,6 +446,18 @@ export default function LibraryPage() {
         >
           {isStudentOnly ? "My Borrowed Books & Fines" : "Circulation, Returns & Fines"}
         </button>
+        <button
+          type="button"
+          onClick={() => setTab("clearance")}
+          className={cn(
+            "rounded-lg px-4 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition",
+            tab === "clearance"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-600 hover:text-slate-900",
+          )}
+        >
+          Clearance ({pendingClearanceCount} pending)
+        </button>
       </div>
 
       {/* Add Book Panel */}
@@ -362,7 +467,7 @@ export default function LibraryPage() {
           className="no-print rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
         >
           <h2 className="text-base font-bold text-slate-900">
-            Catalog New Book
+            {editingBookId ? "Edit Book Record" : "Catalog New Book"}
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
@@ -446,7 +551,10 @@ export default function LibraryPage() {
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setShowAddBook(false)}
+              onClick={() => {
+                setShowAddBook(false);
+                resetBookForm();
+              }}
               className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
             >
               Cancel
@@ -455,7 +563,7 @@ export default function LibraryPage() {
               type="submit"
               className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
             >
-              Save to Catalog
+              {editingBookId ? "Save Book Changes" : "Save to Catalog"}
             </button>
           </div>
         </form>
@@ -494,12 +602,15 @@ export default function LibraryPage() {
                   <th className="py-2.5 pr-4 font-semibold">Shelf</th>
                   <th className="py-2.5 pr-4 font-semibold text-right">Available / Total</th>
                   <th className="py-2.5 font-semibold">Availability</th>
+                  {canManageLibrary && (
+                    <th className="py-2.5 text-right font-semibold">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {scopedBooks.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={canManageLibrary ? 7 : 6} className="py-8 text-center text-slate-500">
                       No books matched in this college library.
                     </td>
                   </tr>
@@ -535,6 +646,18 @@ export default function LibraryPage() {
                           {book.availableCopies > 0 ? "Available" : "All Issued"}
                         </span>
                       </td>
+                      {canManageLibrary && (
+                        <td className="py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleEditBook(book)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Edit
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}
@@ -548,6 +671,10 @@ export default function LibraryPage() {
       {tab === "circulation" && (
         <div className="space-y-6">
           {canManageLibrary && (
+            <FormDisclosure
+              title="Issue Book to Student or Faculty / Staff"
+              className="no-print"
+            >
             <form
               onSubmit={handleIssueBook}
               className="no-print rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
@@ -651,6 +778,7 @@ export default function LibraryPage() {
                 </button>
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -794,6 +922,72 @@ export default function LibraryPage() {
             </div>
           </section>
         </div>
+      )}
+
+      {tab === "clearance" && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-base font-bold text-slate-900">
+              Library Clearance Register
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Outstanding books or unpaid fines block student graduation,
+              official DMC / transcript release, and employee relieving
+              certificates. Use Circulation to record returns and settle fines.
+            </p>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2.5 pr-4 font-semibold">Borrower</th>
+                  <th className="py-2.5 pr-4 font-semibold">Type</th>
+                  <th className="py-2.5 pr-4 font-semibold">Outstanding Books</th>
+                  <th className="py-2.5 pr-4 font-semibold">Unpaid Fines</th>
+                  <th className="py-2.5 font-semibold">Clearance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {clearanceBorrowers.map((borrower) => (
+                  <tr key={`${borrower.type}-${borrower.id}`}>
+                    <td className="py-3 pr-4">
+                      <p className="font-semibold text-slate-900">
+                        {borrower.name}
+                      </p>
+                      <p className="font-mono text-slate-500">{borrower.code}</p>
+                    </td>
+                    <td className="py-3 pr-4 text-slate-600">{borrower.type}</td>
+                    <td className="py-3 pr-4 font-mono">
+                      {borrower.clearance.activeIssueCount}
+                    </td>
+                    <td className="py-3 pr-4 font-mono">
+                      {formatCurrencyPkr(borrower.clearance.unpaidFinePkr)}
+                    </td>
+                    <td className="py-3">
+                      <span
+                        className={cn(
+                          "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                          borrower.clearance.isCleared
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-800",
+                        )}
+                      >
+                        {borrower.clearance.isCleared ? "Cleared" : "Pending"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {clearanceBorrowers.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-500">
+                      No borrower records found for this college.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   );

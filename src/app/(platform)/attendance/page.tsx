@@ -15,6 +15,7 @@ import { buildStudentAttendanceSummaries } from "@/features/attendance-hr/servic
 import type { AttendanceStatus } from "@/features/attendance-hr/types";
 import { useErp } from "@/features/platform/erp-context";
 import { getEffectiveRoles, hasModulePermission } from "@/lib/permissions/rbac";
+import { openPrintablePdf } from "@/lib/print";
 import { cn } from "@/lib/utils/cn";
 
 type AttendanceTab = "student_register" | "shortage" | "staff_attendance";
@@ -298,11 +299,11 @@ export default function AttendancePage() {
           )}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void openPrintablePdf("Attendance Register")}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 hover:bg-slate-50"
           >
             <Printer className="h-4 w-4" />
-            Print Sheet
+            Preview / Save PDF
           </button>
         </div>
       </div>

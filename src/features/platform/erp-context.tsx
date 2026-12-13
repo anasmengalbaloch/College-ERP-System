@@ -114,6 +114,7 @@ import {
   MOCK_STUDENTS,
   MOCK_TRANSFER_CREDITS,
 } from "@/features/students/mock-data";
+import { previousAcademicSchema } from "@/features/students/schemas";
 import type {
   AdmissionApplicationInput,
   PreviousAcademicInput,
@@ -193,6 +194,7 @@ import type {
 } from "@/features/finance/schemas";
 import {
   applyLateFeeToVoucherRecord,
+  approveFeeVoucherRecord,
   cancelFeeVoucherRecord,
   createFeeConcessionRecord,
   createFeeStructureRecord,
@@ -251,10 +253,12 @@ import type {
   IssueLibraryBookInput,
 } from "@/features/library/schemas";
 import {
+  assertLibraryClearance,
   createLibraryBookRecord,
   issueLibraryBookRecord,
   markLibraryFinePaidRecord,
   returnLibraryBookRecord,
+  updateLibraryBookRecord,
 } from "@/features/library/service";
 import type { BookIssueRecord, LibraryBook } from "@/features/library/types";
 import {
@@ -428,6 +432,10 @@ interface ErpContextValue extends PersistedErpState {
   }) => FeeVoucher[];
   applyVoucherLateFee: (voucherId: string, lateFeePkr: number) => void;
   cancelFeeVoucher: (voucherId: string) => void;
+  approveFeeVoucher: (
+    voucherId: string,
+    decision: "approved" | "rejected",
+  ) => void;
   recordFeePayment: (input: RecordFeePaymentInput) => FeePayment;
   markStudentAttendance: (input: MarkStudentAttendanceInput) => AttendanceRecord[];
   setAttendanceSessionLock: (params: {
@@ -446,6 +454,7 @@ interface ErpContextValue extends PersistedErpState {
     nextStatus: EmployeeStatus,
     note: string,
   ) => void;
+  generateRelievingCertificate: (employeeId: string) => string;
   submitLeaveRequest: (input: SubmitLeaveRequestInput) => LeaveRequest;
   reviewLeaveRequest: (
     leaveId: string,
@@ -454,6 +463,10 @@ interface ErpContextValue extends PersistedErpState {
   addSalaryRecord: (input: CreateSalaryRecordInput) => SalaryRecord;
   transitionSalaryStatus: (salaryId: string, nextStatus: SalaryStatus) => void;
   addLibraryBook: (input: CreateLibraryBookInput) => LibraryBook;
+  updateLibraryBook: (
+    bookId: string,
+    input: CreateLibraryBookInput,
+  ) => LibraryBook;
   issueLibraryBook: (input: IssueLibraryBookInput) => BookIssueRecord;
   returnLibraryBook: (params: {
     issueId: string;
@@ -1638,6 +1651,27 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       admissionSource: app.source,
     });
 
+    const previousAcademicResult = previousAcademicSchema.safeParse({
+      institutionId: app.institutionId,
+      studentId: createdStudent.id,
+      qualificationTitle: app.previousQualificationTitle,
+      boardOrUniversity: app.previousBoardOrUniversity,
+      passingYear: app.previousPassingYear,
+      rollNumber: app.previousRollNumber,
+      obtainedMarks: app.previousMarksObtained,
+      totalMarks: app.previousMarksTotal,
+      gradeOrDivision: app.previousGradeOrDivision,
+    });
+    if (!previousAcademicResult.success && app.isTransferApplicant) {
+      throw new Error(
+        previousAcademicResult.error.issues[0]?.message ??
+          "Complete the applicant's previous academic record before approval.",
+      );
+    }
+    const previousAcademicRecord = previousAcademicResult.success
+      ? createPreviousAcademicRecord(previousAcademicResult.data)
+      : null;
+
     const historyEntry: StudentStatusHistoryEntry = {
       id: `ssh-${Date.now()}`,
       institutionId: createdStudent.institutionId,
@@ -1655,6 +1689,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         a.id === id ? { ...a, status: "approved" } : a,
       ),
       students: [createdStudent, ...prev.students],
+      previousAcademicRecords: previousAcademicRecord
+        ? [previousAcademicRecord, ...prev.previousAcademicRecords]
+        : prev.previousAcademicRecords,
       studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
       institutions: prev.institutions.map((i) =>
         i.id === createdStudent.institutionId
@@ -1691,6 +1728,29 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       sessions: state.academicSessions,
       admissionSource: "manual",
     });
+    let previousAcademicRecord: PreviousAcademicRecord | null = null;
+    if (created.isTransferStudent) {
+      const previousAcademicResult = previousAcademicSchema.safeParse({
+        institutionId: created.institutionId,
+        studentId: created.id,
+        qualificationTitle: input.previousQualificationTitle,
+        boardOrUniversity: input.previousBoardOrUniversity,
+        passingYear: input.previousPassingYear,
+        rollNumber: input.previousRollNumber,
+        obtainedMarks: input.previousMarksObtained,
+        totalMarks: input.previousMarksTotal,
+        gradeOrDivision: input.previousGradeOrDivision,
+      });
+      if (!previousAcademicResult.success) {
+        throw new Error(
+          previousAcademicResult.error.issues[0]?.message ??
+            "Complete the transfer student's previous academic record.",
+        );
+      }
+      previousAcademicRecord = createPreviousAcademicRecord(
+        previousAcademicResult.data,
+      );
+    }
     const historyEntry: StudentStatusHistoryEntry = {
       id: `ssh-${Date.now()}`,
       institutionId: created.institutionId,
@@ -1706,6 +1766,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       students: [created, ...prev.students],
+      previousAcademicRecords: previousAcademicRecord
+        ? [previousAcademicRecord, ...prev.previousAcademicRecords]
+        : prev.previousAcademicRecords,
       studentStatusHistory: [historyEntry, ...prev.studentStatusHistory],
       institutions: prev.institutions.map((i) =>
         i.id === created.institutionId
@@ -1739,6 +1802,17 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       action: "update",
       targetInstitutionId: target.institutionId,
     });
+    if (
+      ["graduated", "migrated", "withdrawn"].includes(nextStatus)
+    ) {
+      assertLibraryClearance({
+        borrowerType: "student",
+        borrowerId: target.id,
+        issues: state.bookIssues,
+        asOfDate: new Date().toISOString().slice(0, 10),
+        action: "changing the student's status",
+      });
+    }
     const { updatedStudent, historyEntry } = transitionStudentStatusRecord({
       student: target,
       nextStatus,
@@ -3051,6 +3125,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       concessions: state.feeConcessions,
       existingVouchers: state.feeVouchers,
       actorName: state.user.fullName,
+      actorRole: state.user.role,
     });
     setState((prev) => ({
       ...prev,
@@ -3127,6 +3202,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         concessions: state.feeConcessions,
         existingVouchers: runningVouchers,
         actorName: state.user.fullName,
+        actorRole: state.user.role,
       });
       generated.push(voucher);
       runningVouchers = [voucher, ...runningVouchers];
@@ -3200,6 +3276,37 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
           "institution",
           target.voucherNo,
           `Cancelled unpaid fee voucher ${target.voucherNo}.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+  };
+
+  const approveFeeVoucher = (
+    voucherId: string,
+    decision: "approved" | "rejected",
+  ) => {
+    const target = state.feeVouchers.find((v) => v.id === voucherId);
+    if (!target) return;
+    assertTenantPermission({
+      actor: state.user,
+      module: "finance",
+      action: "approve",
+      targetInstitutionId: target.institutionId,
+    });
+    const updated = approveFeeVoucherRecord(target, state.user.fullName, decision);
+    setState((prev) => ({
+      ...prev,
+      feeVouchers: prev.feeVouchers.map((v) =>
+        v.id === voucherId ? updated : v,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          decision === "approved" ? "Approved Fee Challan" : "Rejected Fee Challan",
+          "institution",
+          target.voucherNo,
+          `${decision === "approved" ? "Approved" : "Rejected"} fee challan PKR ${target.netAmountPkr.toLocaleString()} for student collection.`,
         ),
         ...prev.auditEvents,
       ],
@@ -3580,6 +3687,17 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
       action: "update",
       targetInstitutionId: target.institutionId,
     });
+    if (
+      ["resigned", "terminated", "retired", "transferred"].includes(nextStatus)
+    ) {
+      assertLibraryClearance({
+        borrowerType: "employee",
+        borrowerId: target.id,
+        issues: state.bookIssues,
+        asOfDate: new Date().toISOString().slice(0, 10),
+        action: "recording this employee's departure",
+      });
+    }
     const { updatedEmployee, historyEntry } = transitionEmployeeStatusRecord({
       employee: target,
       nextStatus,
@@ -3592,7 +3710,71 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         e.id === employeeId ? updatedEmployee : e,
       ),
       employeeServiceHistory: [historyEntry, ...prev.employeeServiceHistory],
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Employee Service Status",
+          "institution",
+          target.employeeCode,
+          `${target.fullName}: ${target.status} -> ${nextStatus}.`,
+        ),
+        ...prev.auditEvents,
+      ],
     }));
+  };
+
+  const generateRelievingCertificate = (employeeId: string): string => {
+    const target = state.employees.find((employee) => employee.id === employeeId);
+    if (!target) {
+      throw new Error("Employee record not found.");
+    }
+    assertTenantPermission({
+      actor: state.user,
+      module: "hr_payroll",
+      action: "update",
+      targetInstitutionId: target.institutionId,
+    });
+    if (
+      !["resigned", "terminated", "retired", "transferred"].includes(
+        target.status,
+      )
+    ) {
+      throw new Error(
+        "A relieving certificate is available only after recording the employee's departure.",
+      );
+    }
+    assertLibraryClearance({
+      borrowerType: "employee",
+      borrowerId: target.id,
+      issues: state.bookIssues,
+      asOfDate: new Date().toISOString().slice(0, 10),
+      action: "issuing the relieving certificate",
+    });
+    const institution = state.institutions.find(
+      (item) => item.id === target.institutionId,
+    );
+    const year = new Date().getFullYear();
+    const sequence =
+      state.auditEvents.filter(
+        (event) =>
+          event.action === "Generated Relieving Certificate" &&
+          event.targetName.startsWith(`${target.employeeCode}-REL-${year}-`),
+      ).length + 1;
+    const certificateNo = `${target.employeeCode}-REL-${year}-${String(sequence).padStart(3, "0")}`;
+    setState((prev) => ({
+      ...prev,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Generated Relieving Certificate",
+          "institution",
+          certificateNo,
+          `${target.fullName} (${institution?.name ?? "College"}); library clearance verified.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return certificateNo;
   };
 
   const submitLeaveRequest = (input: SubmitLeaveRequestInput): LeaveRequest => {
@@ -3746,6 +3928,40 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const updateLibraryBook = (
+    bookId: string,
+    input: CreateLibraryBookInput,
+  ): LibraryBook => {
+    assertTenantPermission({
+      actor: state.user,
+      module: "library",
+      action: "update",
+      targetInstitutionId: input.institutionId,
+    });
+    const updated = updateLibraryBookRecord({
+      bookId,
+      input,
+      books: state.libraryBooks,
+    });
+    setState((prev) => ({
+      ...prev,
+      libraryBooks: prev.libraryBooks.map((book) =>
+        book.id === bookId ? updated : book,
+      ),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Updated Library Book",
+          "institution",
+          updated.accessionNo,
+          `${updated.title} catalog record updated.`,
+        ),
+        ...prev.auditEvents,
+      ],
+    }));
+    return updated;
+  };
+
   const issueLibraryBook = (input: IssueLibraryBookInput): BookIssueRecord => {
     assertTenantPermission({
       actor: state.user,
@@ -3786,7 +4002,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     fineWaived?: boolean;
   }) => {
     const targetIssue = state.bookIssues.find((i) => i.id === params.issueId);
-    if (!targetIssue) return;
+    if (!targetIssue) {
+      throw new Error("Library issue record not found.");
+    }
     assertTenantPermission({
       actor: state.user,
       module: "library",
@@ -3796,7 +4014,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     const targetBook = state.libraryBooks.find(
       (b) => b.id === targetIssue.bookId,
     );
-    if (!targetBook) return;
+    if (!targetBook) {
+      throw new Error("The book for this issue record was not found.");
+    }
     const { updatedIssue, updatedBook } = returnLibraryBookRecord({
       issue: targetIssue,
       book: targetBook,
@@ -3826,12 +4046,28 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
               ...prev.notifications,
             ]
           : prev.notifications,
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Returned Library Book",
+          "institution",
+          updatedBook.accessionNo,
+          `${updatedBook.title} returned on ${updatedIssue.returnedAt}; ${
+            updatedIssue.fineAmountPkr > 0
+              ? `PKR ${updatedIssue.fineAmountPkr} fine recorded.`
+              : "no fine due."
+          }`,
+        ),
+        ...prev.auditEvents,
+      ],
     }));
   };
 
   const markLibraryFinePaid = (issueId: string) => {
     const targetIssue = state.bookIssues.find((i) => i.id === issueId);
-    if (!targetIssue) return;
+    if (!targetIssue) {
+      throw new Error("Library issue record not found.");
+    }
     assertTenantPermission({
       actor: state.user,
       module: "library",
@@ -3842,6 +4078,16 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       bookIssues: prev.bookIssues.map((i) => (i.id === issueId ? updated : i)),
+      auditEvents: [
+        makeAuditEvent(
+          prev.user,
+          "Settled Library Fine",
+          "institution",
+          issueId,
+          `PKR ${updated.fineAmountPkr} fine marked paid.`,
+        ),
+        ...prev.auditEvents,
+      ],
     }));
   };
 
@@ -4310,6 +4556,7 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         bulkGenerateSemesterVouchers,
         applyVoucherLateFee,
         cancelFeeVoucher,
+        approveFeeVoucher,
         recordFeePayment,
         markStudentAttendance,
         setAttendanceSessionLock,
@@ -4319,11 +4566,13 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         updateEmployee,
         deleteEmployee,
         changeEmployeeStatus,
+        generateRelievingCertificate,
         submitLeaveRequest,
         reviewLeaveRequest,
         addSalaryRecord,
         transitionSalaryStatus,
         addLibraryBook,
+        updateLibraryBook,
         issueLibraryBook,
         returnLibraryBook,
         markLibraryFinePaid,

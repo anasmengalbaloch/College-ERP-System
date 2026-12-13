@@ -213,6 +213,8 @@ CREATE TABLE public.fee_structures (
   program_id bigint REFERENCES public.programs(id) ON DELETE CASCADE,
   academic_session_id bigint REFERENCES public.academic_sessions(id) ON DELETE CASCADE,
   semester_number integer CHECK (semester_number IS NULL OR semester_number >= 1),
+  level text CHECK (level IN ('intermediate', 'bs')),
+  category text CHECK (category IN ('science', 'arts')),
   fee_head text NOT NULL CHECK (fee_head IN ('admission', 'tuition', 'semester', 'examination', 'registration', 'library', 'other')),
   title text NOT NULL,
   amount_pkr numeric(12,2) NOT NULL CHECK (amount_pkr >= 0),
@@ -272,6 +274,10 @@ CREATE TABLE public.fee_vouchers (
   paid_amount_pkr numeric(12,2) NOT NULL DEFAULT 0 CHECK (paid_amount_pkr >= 0),
   status text NOT NULL DEFAULT 'unpaid'
     CHECK (status IN ('unpaid', 'partial', 'paid', 'cancelled')),
+  approval_status text NOT NULL DEFAULT 'approved'
+    CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+  approved_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  approved_at timestamptz,
   line_items jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -639,12 +645,12 @@ CREATE POLICY fee_payments_select ON public.fee_payments
   USING (
     (SELECT private.is_platform_super_admin())
     OR student_id IN (SELECT private.current_user_student_ids())
-    OR (SELECT private.has_institution_role(institution_id, ARRAY['college_admin', 'principal', 'accountant']))
+    OR (SELECT private.has_institution_role(institution_id, ARRAY['college_admin', 'principal', 'accountant', 'admission_officer']))
   );
 
 CREATE POLICY fee_payments_insert ON public.fee_payments
   FOR INSERT TO authenticated
-  WITH CHECK ((SELECT private.has_institution_role(institution_id, ARRAY['college_admin', 'accountant'])));
+  WITH CHECK ((SELECT private.has_institution_role(institution_id, ARRAY['college_admin', 'accountant', 'admission_officer'])));
 
 -- Attendance
 CREATE POLICY attendance_select ON public.attendance

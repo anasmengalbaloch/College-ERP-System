@@ -12,6 +12,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import {
   createAcademicSessionSchema,
   createDepartmentSchema,
@@ -536,9 +537,14 @@ export default function CollegeSetupPage() {
       {tab === "departments" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editing?.kind === "departments")) && (
+            <FormDisclosure
+              title="Department Details"
+              defaultOpen={editing?.kind === "departments"}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddDepartment}
-              className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editing?.kind === "departments" ? "Edit Department" : "Add Department"}
@@ -604,6 +610,7 @@ export default function CollegeSetupPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div
@@ -698,9 +705,14 @@ export default function CollegeSetupPage() {
       {tab === "programs" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editing?.kind === "programs")) && (
+            <FormDisclosure
+              title="Degree Program Details"
+              defaultOpen={editing?.kind === "programs"}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddProgram}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editing?.kind === "programs" ? "Edit Degree Program" : "Add Degree Program"}
@@ -823,6 +835,7 @@ export default function CollegeSetupPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div
@@ -912,9 +925,14 @@ export default function CollegeSetupPage() {
       {tab === "sessions" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editing?.kind === "sessions")) && (
+            <FormDisclosure
+              title="Academic Session Details"
+              defaultOpen={editing?.kind === "sessions"}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddSession}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editing?.kind === "sessions"
@@ -1001,6 +1019,7 @@ export default function CollegeSetupPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div
@@ -1085,9 +1104,14 @@ export default function CollegeSetupPage() {
       {tab === "semesters" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editing?.kind === "semesters")) && (
+            <FormDisclosure
+              title="Semester Details"
+              defaultOpen={editing?.kind === "semesters"}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddSemester}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editing?.kind === "semesters" ? "Edit Semester" : "Add Semester"}
@@ -1203,6 +1227,7 @@ export default function CollegeSetupPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div
@@ -1307,9 +1332,14 @@ export default function CollegeSetupPage() {
       {tab === "sections" && (
         <div className="grid gap-6 lg:grid-cols-12">
           {(canCreate || (canUpdate && editing?.kind === "sections")) && (
+            <FormDisclosure
+              title="Class Section Details"
+              defaultOpen={editing?.kind === "sections"}
+              className="lg:col-span-4"
+            >
             <form
               onSubmit={handleAddSection}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-4"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
             >
               <h2 className="text-sm font-semibold text-slate-900">
                 {editing?.kind === "sections" ? "Edit Class Section" : "Add Class Section"}
@@ -1412,6 +1442,7 @@ export default function CollegeSetupPage() {
                 )}
               </div>
             </form>
+            </FormDisclosure>
           )}
 
           <div

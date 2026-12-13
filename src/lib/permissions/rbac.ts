@@ -60,7 +60,10 @@ export const ROLE_PERMISSION_MATRIX: Record<
       actions: ["create", "read", "update", "delete"],
       scope: "all",
     },
-    library: { actions: ["read"], scope: "all" },
+    library: {
+      actions: ["create", "read", "update", "delete"],
+      scope: "all",
+    },
     reports: { actions: ["read"], scope: "all" },
     audit_logs: { actions: ["read"], scope: "all" },
     system_settings: { actions: ["read", "update"], scope: "all" },
@@ -90,7 +93,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
       actions: ["create", "read", "update", "delete", "approve"],
       scope: "institution",
     },
-    finance: { actions: ["read", "approve"], scope: "institution" },
+    finance: { actions: ["create", "read", "update", "delete", "approve"], scope: "institution" },
     attendance: {
       actions: ["create", "read", "update", "delete"],
       scope: "institution",
@@ -121,7 +124,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
       actions: ["create", "read", "update", "delete", "approve"],
       scope: "institution",
     },
-    finance: { actions: ["read"], scope: "institution" },
+    finance: { actions: ["create", "read", "update"], scope: "institution" },
     reports: { actions: ["read"], scope: "institution" },
   },
   exam_controller: {

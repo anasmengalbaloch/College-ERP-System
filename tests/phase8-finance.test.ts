@@ -8,6 +8,7 @@ import {
   MOCK_FEE_VOUCHERS,
 } from "@/features/finance/mock-data";
 import {
+  approveFeeVoucherRecord,
   applyLateFeeToVoucherRecord,
   buildDailyCashReport,
   buildOutstandingDuesReport,
@@ -17,11 +18,12 @@ import {
   createFeeConcessionRecord,
   createFeeStructureRecord,
   generateFeeVoucherRecord,
+  resolveLineItemsForStudent,
   recordFeePaymentRecord,
 } from "@/features/finance/service";
 import { MOCK_INSTITUTIONS } from "@/features/institutions/mock-data";
 import { MOCK_STUDENTS } from "@/features/students/mock-data";
-import { canAccessRoute } from "@/lib/permissions/rbac";
+import { canAccessRoute, hasModulePermission } from "@/lib/permissions/rbac";
 
 describe("Phase 8 — Finance Management (Fee Structures, Concessions, Challans, Payments & Ledger)", () => {
   const qgc = MOCK_INSTITUTIONS[0];
@@ -59,6 +61,47 @@ describe("Phase 8 — Finance Management (Fee Structures, Concessions, Challans,
         "Prof. Tariq Mahmood",
       ),
     );
+  });
+
+  it("loads college-defined fees by education level and science/arts category", () => {
+    const student = MOCK_STUDENTS.find((s) => s.id === "std-qgc-01");
+    assert.ok(student);
+    const structures = [
+      {
+        ...MOCK_FEE_STRUCTURES[0],
+        id: "fs-inter-science",
+        title: "Inter Science Tuition",
+        amountPkr: 9500,
+        level: "intermediate" as const,
+        category: "science" as const,
+      },
+      {
+        ...MOCK_FEE_STRUCTURES[0],
+        id: "fs-inter-arts",
+        title: "Inter Arts Tuition",
+        amountPkr: 7000,
+        level: "intermediate" as const,
+        category: "arts" as const,
+      },
+      {
+        ...MOCK_FEE_STRUCTURES[0],
+        id: "fs-bs-science",
+        title: "BS Science Tuition",
+        amountPkr: 36000,
+        level: "bs" as const,
+        category: "science" as const,
+      },
+    ];
+
+    const scienceInterItems = resolveLineItemsForStudent({
+      student,
+      semesterNumber: 1,
+      feeStructures: structures,
+      level: "intermediate",
+      category: "science",
+    });
+    assert.equal(scienceInterItems[0].title, "Inter Science Tuition");
+    assert.equal(scienceInterItems[0].amountPkr, 9500);
   });
 
   it("calculates active date-bound percentage & fixed concessions capped at gross total", () => {
@@ -206,6 +249,36 @@ describe("Phase 8 — Finance Management (Fee Structures, Concessions, Challans,
     });
     assert.equal(dues.length, 2);
     assert.equal(dues[0].isOverdue, true);
+  });
+
+  it("supports clerk-created challans and college-admin approval", () => {
+    const pending = {
+      ...MOCK_FEE_VOUCHERS[2],
+      approvalStatus: "pending" as const,
+      approvedByName: null,
+      approvedAt: null,
+      createdByRole: "admission_officer",
+    };
+    const approved = approveFeeVoucherRecord(pending, "Tariq Mahmood", "approved");
+    assert.equal(approved.approvalStatus, "approved");
+    assert.equal(approved.approvedByName, "Tariq Mahmood");
+
+    assert.equal(
+      hasModulePermission(
+        { role: "admission_officer", roles: ["admission_officer"] },
+        "finance",
+        "create",
+      ),
+      true,
+    );
+    assert.equal(
+      hasModulePermission(
+        { role: "college_admin", roles: ["college_admin"] },
+        "finance",
+        "approve",
+      ),
+      true,
+    );
   });
 
   it("enforces /finance RBAC route permissions per role", () => {

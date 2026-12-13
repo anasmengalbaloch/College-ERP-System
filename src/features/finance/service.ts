@@ -109,6 +109,8 @@ export function createFeeStructureRecord(
     programId: input.programId || null,
     academicSessionId: input.academicSessionId || null,
     semesterNumber: input.semesterNumber ?? null,
+    level: input.level ?? null,
+    category: input.category ?? null,
     feeHead: input.feeHead,
     title: input.title.trim(),
     amountPkr: roundPkr(input.amountPkr),
@@ -147,8 +149,10 @@ export function resolveLineItemsForStudent(params: {
   student: StudentRecord;
   semesterNumber: number;
   feeStructures: FeeStructure[];
+  level?: "intermediate" | "bs" | null;
+  category?: "science" | "arts" | null;
 }): VoucherLineItem[] {
-  const { student, semesterNumber, feeStructures } = params;
+  const { student, semesterNumber, feeStructures, level, category } = params;
   return feeStructures
     .filter((fs) => {
       if (fs.institutionId !== student.institutionId || !fs.isActive) return false;
@@ -158,7 +162,14 @@ export function resolveLineItemsForStudent(params: {
       const sessionMatch =
         fs.academicSessionId === null ||
         fs.academicSessionId === student.academicSessionId;
-      return programMatch && semesterMatch && sessionMatch;
+      const levelMatch =
+        fs.level === null || level === null || level === undefined || fs.level === level;
+      const categoryMatch =
+        fs.category === null ||
+        category === null ||
+        category === undefined ||
+        fs.category === category;
+      return programMatch && semesterMatch && sessionMatch && levelMatch && categoryMatch;
     })
     .map((fs) => ({
       feeStructureId: fs.id,
@@ -177,6 +188,7 @@ export function generateFeeVoucherRecord(params: {
   concessions: FeeConcession[];
   existingVouchers: FeeVoucher[];
   actorName: string;
+  actorRole?: string;
 }): FeeVoucher {
   const {
     input,
@@ -187,6 +199,7 @@ export function generateFeeVoucherRecord(params: {
     concessions,
     existingVouchers,
     actorName,
+    actorRole,
   } = params;
 
   if (institution.id !== input.institutionId) {
@@ -219,6 +232,8 @@ export function generateFeeVoucherRecord(params: {
           student,
           semesterNumber: targetSemesterNumber,
           feeStructures,
+          level: input.level,
+          category: input.category,
         });
 
   if (lineItems.length === 0) {
@@ -266,6 +281,13 @@ export function generateFeeVoucherRecord(params: {
     netAmountPkr,
     paidAmountPkr: 0,
     status: netAmountPkr === 0 ? "paid" : "unpaid",
+    approvalStatus:
+      actorRole && ["admission_officer"].includes(actorRole) ? "pending" : "approved",
+    approvedByName:
+      actorRole && ["admission_officer"].includes(actorRole) ? null : actorName,
+    approvedAt:
+      actorRole && ["admission_officer"].includes(actorRole) ? null : now,
+    createdByRole: actorRole ?? null,
     lineItems,
     createdByName: actorName,
     createdAt: now,
@@ -318,6 +340,27 @@ export function cancelFeeVoucherRecord(voucher: FeeVoucher): FeeVoucher {
     ...voucher,
     status: "cancelled",
     updatedAt: new Date().toISOString(),
+  };
+}
+
+export function approveFeeVoucherRecord(
+  voucher: FeeVoucher,
+  actorName: string,
+  decision: "approved" | "rejected" = "approved",
+): FeeVoucher {
+  if (voucher.status === "cancelled") {
+    throw new Error("Cannot approve a cancelled fee challan.");
+  }
+  if (voucher.approvalStatus === "approved" && decision === "approved") {
+    return voucher;
+  }
+  const now = new Date().toISOString();
+  return {
+    ...voucher,
+    approvalStatus: decision,
+    approvedByName: actorName,
+    approvedAt: now,
+    updatedAt: now,
   };
 }
 

@@ -40,3 +40,9 @@ export interface LibrarySummary {
   overdueIssuesCount: number;
   unpaidFinesPkr: number;
 }
+
+export interface LibraryClearance {
+  isCleared: boolean;
+  activeIssueCount: number;
+  unpaidFinePkr: number;
+}

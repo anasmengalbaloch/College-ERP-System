@@ -12,6 +12,7 @@ import {
   Save,
   Upload,
 } from "lucide-react";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import { uploadCollegeLogo } from "@/features/institutions/supabase-repo";
 import {
   InstitutionStatusBadge,
@@ -85,10 +86,11 @@ function CollegeSettingsForm({
   };
 
   return (
-    <form
-      onSubmit={handleSave}
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
-    >
+    <FormDisclosure title="College Contact & Policy Settings">
+      <form
+        onSubmit={handleSave}
+        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+      >
       <div className="border-b border-slate-100 pb-4">
         <h2 className="text-base font-semibold text-slate-900">
           College Contact & Configurable Policy Settings
@@ -227,7 +229,8 @@ function CollegeSettingsForm({
           Save College Settings
         </button>
       </div>
-    </form>
+      </form>
+    </FormDisclosure>
   );
 }
 

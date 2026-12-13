@@ -22,6 +22,58 @@ function validateIdentityNumber(
   }
 }
 
+function validatePreviousEducation(
+  data: {
+    previousInstitution?: string;
+    previousQualificationTitle?: string;
+    previousBoardOrUniversity?: string;
+    previousPassingYear?: number;
+    previousRollNumber?: string;
+    previousMarksObtained?: number;
+    previousMarksTotal?: number;
+    previousGradeOrDivision?: string;
+    isTransferApplicant?: boolean;
+    isTransferStudent?: boolean;
+  },
+  ctx: z.RefinementCtx,
+) {
+  const isTransfer = data.isTransferApplicant || data.isTransferStudent;
+  if (!isTransfer) return;
+
+  const requiredFields = [
+    ["previousInstitution", data.previousInstitution],
+    ["previousQualificationTitle", data.previousQualificationTitle],
+    ["previousBoardOrUniversity", data.previousBoardOrUniversity],
+    ["previousPassingYear", data.previousPassingYear],
+    ["previousRollNumber", data.previousRollNumber],
+    ["previousMarksObtained", data.previousMarksObtained],
+    ["previousMarksTotal", data.previousMarksTotal],
+    ["previousGradeOrDivision", data.previousGradeOrDivision],
+  ] as const;
+
+  for (const [field, value] of requiredFields) {
+    if (value === undefined || value === null || value === "") {
+      ctx.addIssue({
+        code: "custom",
+        path: [field],
+        message: "Required for transfer / migration records.",
+      });
+    }
+  }
+
+  if (
+    data.previousMarksObtained !== undefined &&
+    data.previousMarksTotal !== undefined &&
+    data.previousMarksObtained > data.previousMarksTotal
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["previousMarksObtained"],
+      message: "Obtained marks cannot exceed total marks.",
+    });
+  }
+}
+
 export const admissionApplicationSchema = z.object({
   institutionId: z.string().min(1, "Select a college"),
   fullName: z.string().trim().min(3, "Applicant full name is required"),
@@ -37,9 +89,17 @@ export const admissionApplicationSchema = z.object({
   source: z.enum(["online", "manual"]),
   isTransferApplicant: z.boolean().default(false),
   previousInstitution: z.string().trim().optional(),
-  previousMarksObtained: z.coerce.number().min(0),
-  previousMarksTotal: z.coerce.number().min(1),
-}).superRefine(validateIdentityNumber);
+  previousQualificationTitle: z.string().trim().optional(),
+  previousBoardOrUniversity: z.string().trim().optional(),
+  previousPassingYear: z.coerce.number().int().min(1980).max(2035).optional(),
+  previousRollNumber: z.string().trim().optional(),
+  previousMarksObtained: z.coerce.number().min(0).optional(),
+  previousMarksTotal: z.coerce.number().min(1).optional(),
+  previousGradeOrDivision: z.string().trim().optional(),
+}).superRefine((data, ctx) => {
+  validateIdentityNumber(data, ctx);
+  validatePreviousEducation(data, ctx);
+});
 
 export type AdmissionApplicationInput = z.infer<
   typeof admissionApplicationSchema
@@ -64,7 +124,17 @@ export const registerStudentSchema = z.object({
   sectionId: z.string().nullable(),
   isTransferStudent: z.boolean().default(false),
   previousInstitution: z.string().trim().optional(),
-}).superRefine(validateIdentityNumber);
+  previousQualificationTitle: z.string().trim().optional(),
+  previousBoardOrUniversity: z.string().trim().optional(),
+  previousPassingYear: z.coerce.number().int().min(1980).max(2035).optional(),
+  previousRollNumber: z.string().trim().optional(),
+  previousMarksObtained: z.coerce.number().min(0).optional(),
+  previousMarksTotal: z.coerce.number().min(1).optional(),
+  previousGradeOrDivision: z.string().trim().optional(),
+}).superRefine((data, ctx) => {
+  validateIdentityNumber(data, ctx);
+  validatePreviousEducation(data, ctx);
+});
 
 export type RegisterStudentInput = z.infer<typeof registerStudentSchema>;
 

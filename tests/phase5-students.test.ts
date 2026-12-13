@@ -10,6 +10,10 @@ import {
   MOCK_STUDENTS,
 } from "@/features/students/mock-data";
 import {
+  admissionApplicationSchema,
+  registerStudentSchema,
+} from "@/features/students/schemas";
+import {
   createAdmissionApplicationRecord,
   createStudentRecord,
   createTransferCreditRecord,
@@ -57,13 +61,20 @@ describe("Phase 5 — Student Management, Admissions, Roll Numbers & Transfers",
         academicSessionId: "sess-qgc-f26",
         source: "online",
         isTransferApplicant: false,
+        previousQualificationTitle: "HSSC Pre-Engineering",
+        previousBoardOrUniversity: "BISE Quetta",
+        previousPassingYear: 2025,
+        previousRollNumber: "412892",
         previousMarksObtained: 880,
         previousMarksTotal: 1100,
+        previousGradeOrDivision: "A",
       },
       MOCK_ADMISSION_APPLICATIONS,
       MOCK_INSTITUTIONS,
     );
     assert.ok(app.applicationNo.startsWith("ADM-QGC-"));
+    assert.equal(app.previousBoardOrUniversity, "BISE Quetta");
+    assert.equal(app.previousMarksObtained, 880);
 
     const enrolled = createStudentRecord({
       input: {
@@ -91,6 +102,7 @@ describe("Phase 5 — Student Management, Admissions, Roll Numbers & Transfers",
       programs: MOCK_PROGRAMS,
       sessions: MOCK_ACADEMIC_SESSIONS,
     });
+
     assert.equal(enrolled.registrationNumber, "QGC-QTA-2026-0001");
     assert.equal(enrolled.rollNumber, "BSCS-F26-002");
 
@@ -122,6 +134,80 @@ describe("Phase 5 — Student Management, Admissions, Roll Numbers & Transfers",
         programs: MOCK_PROGRAMS,
         sessions: MOCK_ACADEMIC_SESSIONS,
       }),
+    );
+  });
+
+  it("requires complete prior academic details for transfer applicants", () => {
+    const application = {
+      institutionId: "inst-qgc-01",
+      fullName: "Sana Noor",
+      fatherName: "Noor Ahmed",
+      identityCountry: "PK" as const,
+      cnicOrBForm: "54400-2233445-6",
+      email: "sana.noor@example.edu",
+      phone: "+92 300 1234567",
+      gender: "female" as const,
+      domicileDistrict: "Quetta",
+      address: "Quetta, Balochistan",
+      programId: "prog-qgc-bscs",
+      academicSessionId: "sess-qgc-f26",
+      source: "manual" as const,
+      isTransferApplicant: true,
+      previousInstitution: "Govt. College Quetta",
+    };
+
+    assert.equal(
+      admissionApplicationSchema.safeParse(application).success,
+      false,
+    );
+    assert.equal(
+      admissionApplicationSchema.safeParse({
+        ...application,
+        previousQualificationTitle: "HSSC Pre-Engineering",
+        previousBoardOrUniversity: "BISE Quetta",
+        previousPassingYear: 2025,
+        previousRollNumber: "458921",
+        previousMarksObtained: 850,
+        previousMarksTotal: 1100,
+        previousGradeOrDivision: "A",
+      }).success,
+      true,
+    );
+    assert.equal(
+      admissionApplicationSchema.safeParse({
+        ...application,
+        previousQualificationTitle: "HSSC Pre-Engineering",
+        previousBoardOrUniversity: "BISE Quetta",
+        previousPassingYear: 2025,
+        previousRollNumber: "458921",
+        previousMarksObtained: 1200,
+        previousMarksTotal: 1100,
+        previousGradeOrDivision: "A",
+      }).success,
+      false,
+    );
+    const registration = {
+      ...application,
+      dateOfBirth: "2005-04-12",
+      guardianPhone: "+92 300 1234000",
+      departmentId: "dept-qgc-cs",
+      currentSemesterNumber: 3,
+      sectionId: null,
+      isTransferStudent: true,
+    };
+    assert.equal(registerStudentSchema.safeParse(registration).success, false);
+    assert.equal(
+      registerStudentSchema.safeParse({
+        ...registration,
+        previousQualificationTitle: "ADP Computer Science",
+        previousBoardOrUniversity: "BISE Quetta",
+        previousPassingYear: 2025,
+        previousRollNumber: "458921",
+        previousMarksObtained: 850,
+        previousMarksTotal: 1100,
+        previousGradeOrDivision: "A",
+      }).success,
+      true,
     );
   });
 

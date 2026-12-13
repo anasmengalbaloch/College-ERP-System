@@ -102,6 +102,12 @@ describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
         );
       }
     }
+    for (const action of ["create", "read", "update", "delete"] as const) {
+      assert.equal(
+        hasModulePermission(platformAdmin, "library", action),
+        true,
+      );
+    }
     assert.doesNotThrow(() =>
       assertTenantPermission({
         actor: platformAdmin,
@@ -134,6 +140,21 @@ describe("Phase 3 — Authentication, 10-Role RBAC & Tenant Guards", () => {
         targetInstitutionId: "inst-qgc-01",
       }),
     );
+  });
+
+  it("limits librarians to college library records and blocks edits to HR and student records", () => {
+    const librarian = {
+      role: "librarian" as const,
+      roles: ["librarian" as const],
+    };
+    for (const action of ["create", "read", "update", "delete"] as const) {
+      assert.equal(hasModulePermission(librarian, "library", action), true);
+    }
+    assert.equal(
+      hasModulePermission(librarian, "admissions_students", "update"),
+      false,
+    );
+    assert.equal(hasModulePermission(librarian, "hr_payroll", "update"), false);
   });
 
   it("enforces route-level RBAC guards per role", () => {

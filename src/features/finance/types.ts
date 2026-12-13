@@ -7,12 +7,17 @@ export type FeeHead =
   | "library"
   | "other";
 
+export type FeeLevel = "intermediate" | "bs";
+export type FeeCategory = "science" | "arts";
+
 export interface FeeStructure {
   id: string;
   institutionId: string;
   programId: string | null;
   academicSessionId: string | null;
   semesterNumber: number | null;
+  level: FeeLevel | null;
+  category: FeeCategory | null;
   feeHead: FeeHead;
   title: string;
   amountPkr: number;
@@ -45,6 +50,7 @@ export interface VoucherLineItem {
 }
 
 export type VoucherStatus = "unpaid" | "partial" | "paid" | "cancelled";
+export type VoucherApprovalStatus = "pending" | "approved" | "rejected";
 
 export interface FeeVoucher {
   id: string;
@@ -60,6 +66,10 @@ export interface FeeVoucher {
   netAmountPkr: number;
   paidAmountPkr: number;
   status: VoucherStatus;
+  approvalStatus?: VoucherApprovalStatus;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  createdByRole?: string | null;
   lineItems: VoucherLineItem[];
   createdByName: string;
   createdAt: string;

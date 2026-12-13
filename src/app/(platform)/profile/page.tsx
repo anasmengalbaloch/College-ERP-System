@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { KeyRound, Save, Shield, UserCircle } from "lucide-react";
+import { FormDisclosure } from "@/components/ui/FormDisclosure";
 import { ROLE_LABELS } from "@/config/navigation";
 import {
   passwordChangeSchema,
@@ -48,10 +49,11 @@ function ProfileDetailsForm({
   };
 
   return (
-    <form
-      onSubmit={handleProfileSave}
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2"
-    >
+    <FormDisclosure title="Account Information" className="lg:col-span-2">
+      <form
+        onSubmit={handleProfileSave}
+        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+      >
       <div className="flex items-center gap-2 border-b border-slate-100 pb-4">
         <Shield className="h-4 w-4 text-teal-600" />
         <h2 className="text-base font-semibold text-slate-900">
@@ -118,7 +120,8 @@ function ProfileDetailsForm({
           Save Profile
         </button>
       </div>
-    </form>
+      </form>
+    </FormDisclosure>
   );
 }
 
@@ -208,10 +211,11 @@ export default function ProfilePage() {
         />
       </div>
 
-      <form
-        onSubmit={handlePasswordSave}
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
-      >
+      <FormDisclosure title="Change Password">
+        <form
+          onSubmit={handlePasswordSave}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+        >
         <div className="flex items-center gap-2 border-b border-slate-100 pb-4">
           <KeyRound className="h-4 w-4 text-teal-600" />
           <h2 className="text-base font-semibold text-slate-900">
@@ -275,7 +279,8 @@ export default function ProfilePage() {
             Update Password
           </button>
         </div>
-      </form>
+        </form>
+      </FormDisclosure>
     </div>
   );
 }
